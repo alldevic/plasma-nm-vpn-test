@@ -1,8 +1,16 @@
-plasma-nm-vpn (0.2.0~dev) UNRELEASED; urgency=medium
+plasma-nm-vpn (0.2.0) unstable; urgency=medium
 
-  * Development of 0.2.0.
+  * TUIC, AnyTLS and ShadowTLS in plasma-nm-vpn-sb.
+  * IPv6 through the tunnel: an opt-in for the proxy protocols, IPv6
+    addresses and allowed IPs for AmneziaWG.
+  * Each core runs as its own dynamic user.
+  * Import of tuic://, anytls://, AmneziaVPN's vpn:// and xray and
+    sing-box client configs; export of tuic:// and anytls://.
+  * AmneziaWG keepalive ranges.
+  * Cores unchanged: sing-box 1.14.6, xray 26.11.9, amneziawg-go
+    v3.1.20261116, awg from amneziawg-tools v3.1.20260812.
 
- -- Nikolay Bely <belyynikolay@gmail.com>  Sun, 29 Nov 2026 12:00:00 +0000
+ -- Nikolay Bely <belyynikolay@gmail.com>  Wed, 02 Dec 2026 12:00:00 +0000
 
 plasma-nm-vpn (0.1.0) unstable; urgency=medium
 
