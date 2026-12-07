@@ -1,14 +1,25 @@
-plasma-nm-vpn (0.4.0~dev) UNRELEASED; urgency=medium
+plasma-nm-vpn (0.4.0) unstable; urgency=medium
 
-  * Development of 0.4.0.
-  * The VLESS entry in “Add VPN” is named “VLESS” (until 0.3.0 “VLESS XHTTP
-    Reality”); its service type is unchanged.
+  * VMess (TCP, WebSocket, gRPC, HTTPUpgrade; TLS or none) in
+    plasma-nm-vpn-sb.
+  * VLESS over TLS (XHTTP, WebSocket, gRPC, HTTPUpgrade) and with Reality
+    over gRPC, with a pinned certificate for servers without a public one.
+    The VLESS entry in “Add VPN” is named “VLESS” (until 0.3.0 “VLESS
+    XHTTP Reality”); its service type is unchanged.
+  * Domain rules for AmneziaWG, through a resolver of each session that
+    runs without privileges; existing connections in a routing mode get
+    them.
+  * Applications in the user's direct lists go around the VPN on a
+    connection for that user alone.
+  * Latency of a subscription's servers on demand.
+  * Export and import of the user's routing lists.
+  * Upgrades from 0.1.0 only with its connections down.
   * Purging plasma-nm-vpn-amneziawg leaves other AmneziaWG sockets alone.
-  * VLESS over TLS, and over WebSocket, gRPC and HTTPUpgrade, with a pinned
-    certificate for servers without a public one.
-  * VMess in plasma-nm-vpn-sb.
+  * New dependency: libnftables1 (already installed with nftables).
+  * Cores: sing-box 1.14.7, xray 26.11.9, amneziawg-go v3.1.20261116 and
+    awg from amneziawg-tools v3.1.20260812 unchanged.
 
- -- Nikolay Bely <belyynikolay@gmail.com>  Fri, 04 Dec 2026 18:00:00 +0000
+ -- Nikolay Bely <belyynikolay@gmail.com>  Mon, 07 Dec 2026 06:00:00 +0000
 
 plasma-nm-vpn (0.3.0) unstable; urgency=medium
 
