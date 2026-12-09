@@ -1,10 +1,17 @@
-plasma-nm-vpn (0.5.0~dev) UNRELEASED; urgency=medium
+plasma-nm-vpn (0.5.0) unstable; urgency=medium
 
-  * Development of 0.5.0.
+  * Applications sent only through the VPN in a split mode (proxied-apps,
+    schema 5), with their life cycle under the kill switch.
+  * The next of a subscription's servers offered after a failure; the
+    server in use shown; an automatic server choice, off by default.
+  * Measure Latency through a session of the user's, in a sandbox that
+    systemd starts per probe; the fetch service cannot reach systemd.
   * Upgrades with connections up are supported from 0.4.x only; from an
     older release the upgrade waits until its connections are down.
+  * Cores: sing-box 1.14.8, xray 26.11.9, amneziawg-go v3.1.20261116 and
+    awg from amneziawg-tools v3.1.20260812 unchanged.
 
- -- Nikolay Bely <belyynikolay@gmail.com>  Tue, 08 Dec 2026 18:00:00 +0000
+ -- Nikolay Bely <belyynikolay@gmail.com>  Wed, 09 Dec 2026 17:30:00 +0700
 
 plasma-nm-vpn (0.4.1) unstable; urgency=medium
 
