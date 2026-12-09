@@ -1,10 +1,11 @@
 #!/bin/sh
 set -e
 
-# Upgrades with connections up are supported from 0.4.x only (decided for 0.5.0): from an older release the upgrade
+# Upgrades with connections up are supported from the previous series only (0.5.x, decided for 0.6.0; 0.4.x for 0.5.0):
+# from an older release the upgrade
 # waits until its connections are down, as its daemon may read data files this release no longer ships (design.md,
 # "Packages", item "Removal and upgrades"). The same script for every package, as apt may unpack any of them first.
-if [ "$1" = upgrade ] && dpkg --compare-versions "$2" lt 0.4~; then
+if [ "$1" = upgrade ] && dpkg --compare-versions "$2" lt 0.5~; then
     for exe in /proc/[0-9]*/exe; do
         case "$(readlink "$exe" 2>/dev/null)" in
         /usr/lib/plasma-nm-vpn/plasma-nm-vpn-service-*)

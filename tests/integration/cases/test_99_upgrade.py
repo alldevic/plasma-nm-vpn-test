@@ -55,17 +55,18 @@ def same_series():
     return version_of_old().split(".")[:2] == version().split(".")[:2]
 
 
-def before_040():
-    return version_of_old().startswith(("0.1.", "0.2.", "0.3."))
+def before_050():
+    """A release before the previous series: upgrades from it only with its connections down (12.1)."""
+    return version_of_old().startswith(("0.1.", "0.2.", "0.3.", "0.4."))
 
 
 @pytest.fixture
 def release(request):
-    """The published release installed; returns the upgrade to the build under test. From a release before 0.4.0
-    the upgrade is refused while one of its sessions is up (11.1), so the cases that upgrade under one run from 0.4.x
+    """The published release installed; returns the upgrade to the build under test. From a release before 0.5.0
+    the upgrade is refused while one of its sessions is up (12.1), so the cases that upgrade under one run from 0.5.x
     only."""
-    if before_040() and "session_up" in request.keywords:
-        pytest.skip("releases before 0.4.0 upgrade only with their connections down (11.1)")
+    if before_050() and "session_up" in request.keywords:
+        pytest.skip("releases before 0.5.0 upgrade only with their connections down (12.1)")
     install(OLD_DEBS)
     old = version()
 
@@ -339,11 +340,11 @@ def test_old_session_beside_an_awg_routing_session(names, release):
     assert no_traces(new, server_ips=SERVERS) == []
 
 
-def test_upgrade_from_before_040_waits_for_its_sessions(names):
-    """11.1: upgrades with connections up are supported from 0.4.x only, so every package's preinst refuses while a
+def test_upgrade_from_an_older_series_waits_for_its_sessions(names):
+    """12.1: upgrades with connections up are supported from 0.5.x only, so every package's preinst refuses while a
     daemon of an older release runs; with its connections down the upgrade goes through."""
-    if not before_040():
-        pytest.skip("from a release before 0.4.0 only")
+    if not before_050():
+        pytest.skip("from a release before 0.5.0 only")
     install(OLD_DEBS)
     old = version()
     names.append("pnv-u-old")
@@ -423,16 +424,14 @@ def series():
 
 
 def test_downgrade_to_the_published_release(names):
-    """11.1, design.md, "Downgrade to 0.4.0": a profile of this release that uses nothing new connects with the
+    """12.1, design.md, "Downgrade to 0.5.0": a profile of this release that uses nothing new connects with the
     published release's daemon after a downgrade, and nothing of this release outlives it. The milestones that add
     keys add their rows' checks here."""
-    if not version_of_old().startswith("0.4."):
-        pytest.skip("downgrades are checked to 0.4.x")
+    if not version_of_old().startswith("0.5."):
+        pytest.skip("downgrades are checked to 0.5.x")
     install(NEW_DEBS)
-    names += ["pnv-u-down", "pnv-u-down-forced"]
+    names += ["pnv-u-down"]
     uuid = make("hysteria2", "pnv-u-down")
-    # The downgrade table's rows (design.md): applications forced through the VPN (11.9), schema 5.
-    make("hysteria2", "pnv-u-down-forced", schema="5", routing="blocked", proxied_apps="org.kde.dolphin")
     since = cursor()
     assert connect("pnv-u-down").returncode == 0 and succeeded(since, uuid)
     sh("nmcli connection down pnv-u-down")
@@ -443,9 +442,6 @@ def test_downgrade_to_the_published_release(names):
     assert connect("pnv-u-down").returncode == 0 and succeeded(since, uuid)
     assert f"{version()} on " in journal(since, "GLIB_DOMAIN=plasma-nm-vpn") and working()
     sh("nmcli connection down pnv-u-down")
-    since = cursor()
-    assert connect("pnv-u-down-forced").returncode != 0
-    assert "profile rejected (schema-too-new)" in journal(since, "GLIB_DOMAIN=plasma-nm-vpn")
 
 
 def test_downgrade_takes_the_forced_path_down(names):
@@ -453,7 +449,7 @@ def test_downgrade_takes_the_forced_path_down(names):
     applications through the VPN, as its user would, and takes away the forced block a dead daemon left; that
     session's kill switch block stays."""
     if not version_of_old().startswith("0.4."):
-        pytest.skip("downgrades are checked to 0.4.x")
+        pytest.skip("the forced path taken down on a downgrade to 0.4.x only")
     from test_66_forced_life import blocked, up_forced
     install(NEW_DEBS)
     names += ["pnv-u-forced", "pnv-u-left"]

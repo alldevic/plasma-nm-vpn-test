@@ -9,7 +9,7 @@
 
 G_BEGIN_DECLS
 
-#define PNV_SCHEMA_VERSION 5
+#define PNV_SCHEMA_VERSION 6
 
 #define PNV_SERVICE_HYSTERIA2 "org.freedesktop.NetworkManager.pnv.hysteria2"
 #define PNV_SERVICE_AMNEZIAWG "org.freedesktop.NetworkManager.pnv.amneziawg"

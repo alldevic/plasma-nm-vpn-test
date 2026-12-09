@@ -463,7 +463,7 @@ static void test_profile(void)
         {"unknown=1", NULL, PNV_E_UNKNOWN_KEY, "unknown"},
         {"port=443", NULL, PNV_E_UNKNOWN_KEY, "port"},
         {NULL, "token=x", PNV_E_UNKNOWN_SECRET, "token"},
-        {"schema=6", NULL, PNV_E_SCHEMA_TOO_NEW, "schema"},
+        {"schema=7", NULL, PNV_E_SCHEMA_TOO_NEW, "schema"},
         {"schema=0", NULL, PNV_E_OUT_OF_RANGE, "schema"},
         {"ports=", NULL, PNV_E_MISSING, "ports"},
         {"server=", NULL, PNV_E_MISSING, "server"},
@@ -603,7 +603,7 @@ static void test_schema2(void)
         g_assert_true(pnv_check_field(PNV_SERVICE_VLESS, "ipv6", "yes", NULL, NULL));
         g_assert_false(pnv_check_field(PNV_SERVICE_AMNEZIAWG, "ipv6", "yes", NULL, NULL));
         g_assert_true(pnv_check_field(PNV_SERVICE_HYSTERIA2, "schema", "4", NULL, NULL));
-        g_assert_false(pnv_check_field(PNV_SERVICE_HYSTERIA2, "schema", "6", NULL, NULL));
+        g_assert_false(pnv_check_field(PNV_SERVICE_HYSTERIA2, "schema", "7", NULL, NULL));
     }
 }
 
