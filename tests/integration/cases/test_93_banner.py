@@ -18,7 +18,8 @@ from test_70_blocks import N, block
 pytestmark = pytest.mark.test_build
 
 FORM = "/tmp/pnv-banner-form"
-RULE = "/etc/polkit-1/rules.d/49-pnv-test.rules"
+# Not the desktop setup's 49-pnv-test.rules, which this would overwrite and remove.
+RULE = "/etc/polkit-1/rules.d/49-pnv-test-banner.rules"
 LIVENESS = "/run/pnv-test-liveness-timeout"
 
 

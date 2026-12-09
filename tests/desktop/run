@@ -4,7 +4,8 @@
 # keys AT-SPI cannot (the applet's QML buttons). Prints one line per item and "N/M"; exit 1 on any failure.
 # Checks (default: all, in this order): prompts, keychain, create, routing, lists, subscription, open_module, a11y,
 # banner, browser, forms04, apps, export, latency, apps_browser, notifications, forced, pickers, forced_wait, choice,
-# offer, forced_relogin (last: it leaves the wallet locked); each says what it checks above its function. The bench needs stand-up's ECH record (9.22).
+# offer, offer_clear, forced_relogin (last: it leaves the wallet locked); each says what it checks above its
+# function. The bench needs stand-up's ECH record (9.22).
 set -uo pipefail
 here=$(dirname "$(readlink -f "$0")")
 vm=$here/../../proto/vm/ssh
@@ -711,6 +712,7 @@ check_choice() {
 check_offer() {
   local m=/tmp/pnv-notes i
   no_subscriptions
+  close_notifications
   $vm "$G offer-panel" >/dev/null 2>&1
   $vm "$E busctl --user call io.github.alldevic.PlasmaNmVpn /Subscriptions io.github.alldevic.PlasmaNmVpn.Subscriptions Add ssb https://panel.stand.test/sub/dyn plasma-nm-vpn false" >/dev/null 2>&1
   sleep 5
@@ -757,6 +759,48 @@ check_forced_relogin() {
   jq -e '.answered and (.direct | not) and .uplink == 0' >/dev/null <<<"$j" 2>&1 \
     && result "forced: after logout and login, in the new slice" ok || result "forced: after logout and login, in the new slice" "${j:-no result}"
   $vm "sudo pkill -f 'tcpdump -n -l -q -i .* host 198.51.100.77'; sudo nmcli -w 10 connection down pnv-d-relog; sudo nmcli connection delete pnv-d-relog" >/dev/null 2>&1
+}
+
+# The offer under a block (11.16, 12.3): the servers named, the kill switch on; the first one connects, then its port
+# stops answering and it gives up, leaving its block, under which the good one's name cannot be looked up: the offer
+# asks to Clear and Connect, and its action, pressed in Plasma's popup, clears the block and connects. The
+# administrator's password is not driven: a polkit rule allows the guard for pnv during the check.
+check_offer_clear() {
+  local m=/tmp/pnv-notes rule=/etc/polkit-1/rules.d/49-pnv-test-guard.rules i id
+  no_subscriptions
+  close_notifications
+  $vm "$G offer-names; echo 'polkit.addRule(function(a, s) { if (a.id == \"io.github.alldevic.plasma-nm-vpn.guard\" && s.user == \"pnv\") return polkit.Result.YES; });' | sudo tee $rule >/dev/null" >/dev/null 2>&1
+  id=$($vm "$E busctl --user call io.github.alldevic.PlasmaNmVpn /Subscriptions io.github.alldevic.PlasmaNmVpn.Subscriptions Add ssb https://panel.stand.test/sub/dyn plasma-nm-vpn false" 2>/dev/null | cut -d'"' -f2)
+  sleep 5
+  $vm "$E busctl --user call io.github.alldevic.PlasmaNmVpn /Subscriptions io.github.alldevic.PlasmaNmVpn.Subscriptions SetDefaults ss $id '{\"kill-switch\": true, \"dns\": \"203.0.113.1\"}'" >/dev/null 2>&1
+  sleep 3
+  $vm "$E rm -f $m; (setsid timeout 600 dbus-monitor --session \"type='method_call',interface='org.freedesktop.Notifications',member='Notify'\" > $m 2>&1 &)" >/dev/null 2>&1
+  sleep 1
+  $vm "sudo nmcli -w 60 connection up 'Стенд – first'; sleep 5; $G port-dead 20001" >/dev/null 2>&1
+  for i in $(seq 160); do $vm "grep -q 'Connection failed' $m" 2>/dev/null && break; sleep 3; done
+  $vm "$G port-dead off" >/dev/null 2>&1
+  if $vm "grep -A3 'Connection failed' $m | grep -q 'Clear also releases'" 2>/dev/null && $vm "grep -q 'Clear and Connect' $m" 2>/dev/null; then
+    result "offer under a block: Clear and Connect offered" ok
+  else
+    result "offer under a block: Clear and Connect offered" "not sent"
+    $vm "sudo rm -f $rule; $G port-dead off; sudo plasma-nm-vpn-guard --clear" >/dev/null 2>&1; no_subscriptions; return
+  fi
+  $vm "$E python3 ~/plasma-nm-vpn/tests/desktop/ui.py plasmashell 'click:Clear and Connect'" >/dev/null 2>&1
+  for i in $(seq 60); do [ "$($vm "nmcli -g GENERAL.STATE connection show 'Стенд – good'" 2>/dev/null)" = activated ] && break; sleep 1; done
+  if [ "$($vm "nmcli -g GENERAL.STATE connection show 'Стенд – good'" 2>/dev/null)" = activated ] \
+    && ! $vm "grep -q '\\[' /run/plasma-nm-vpn/guard-status 2>/dev/null"; then
+    result "offer under a block: pressed, the block cleared and the next server connected" ok
+  else
+    result "offer under a block: pressed, the block cleared and the next server connected" "$($vm "cat /run/plasma-nm-vpn/guard-status 2>/dev/null | head -3" | tr '\n' ' ')"
+  fi
+  $vm "sudo nmcli -w 10 connection down 'Стенд – good'; sudo plasma-nm-vpn-guard --clear; sudo rm -f $rule" >/dev/null 2>&1
+  no_subscriptions
+}
+
+# The notifications an earlier check left (an offer is persistent): a press finds the first button of its name.
+close_notifications() {
+  $vm "$E for i in \$(seq 1 400); do busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
+    org.freedesktop.Notifications CloseNotification u \$i >/dev/null 2>&1; done" >/dev/null 2>&1
 }
 
 # No subscription and none of their connections: each check that adds one starts clean.
@@ -836,7 +880,7 @@ check_browser() {
 
 unlock || { echo "the wallet stays locked" >&2; exit 1; }
 plasma_nm=$($vm "dpkg-query -W -f='\${Version}' plasma-nm" 2>/dev/null)
-[ $# -gt 0 ] || set -- prompts keychain create routing lists subscription open_module a11y banner browser forms04 apps export latency apps_browser notifications forced pickers forced_wait choice offer forced_relogin
+[ $# -gt 0 ] || set -- prompts keychain create routing lists subscription open_module a11y banner browser forms04 apps export latency apps_browser notifications forced pickers forced_wait choice offer offer_clear forced_relogin
 for check in "$@"; do
   "check_$check"
 done

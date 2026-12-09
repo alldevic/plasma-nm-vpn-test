@@ -105,7 +105,7 @@ The 0.3.0 items are met by the automated tests each names; what only a Plasma se
 
 ## The offer and the automatic choice (0.5.0)
 
-- [x] A server whose connection is up says “In use”; a subscription's connection that fails brings one “Connection failed” notification naming the next server, which nothing connects by itself, and whose Connect, pressed in Plasma's popup, connects it. Automated: `test_69_notifications.py` (the notification); on the desktop: `choice`, `offer` (11.21). Clear and Connect under a block: not pressed on the desktop.
+- [x] A server whose connection is up says “In use”; a subscription's connection that fails brings one “Connection failed” notification naming the next server, which nothing connects by itself, and whose Connect, pressed in Plasma's popup, connects it; under a block, by a name, Clear and Connect clears it and connects. Automated: `test_69_notifications.py` (the notification); on the desktop: `choice`, `offer` (11.21), `offer_clear` (12.3).
 - [x] “Choose the server automatically”, off by default, makes “<subscription> (auto)”; its sentence says what it changes and that it measures only through a connection of yours; with none up it says the choice waits; turning it off asks before it removes the connection; the server held says “Automatic choice”; read by a screen reader with its sentence. Automated: `test_68_subscriptions_kcm.py`, `test_67_auto.py`; on the desktop: `choice` (11.21).
 - [x] “(auto)” opened in its editor: the “Managed by” line names the subscription. Known and in the README: an editor cannot tell which connection it edits (plasma-nm gives it the VPN setting alone), so Detach there detaches the subscription's connection to the same server, not “(auto)” (11.17, 11.21).
 

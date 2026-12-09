@@ -7,6 +7,9 @@
   routed NAME MODE       wait for the session to route by MODE's list, then ask the bench's oracle; prints "ok"
   panel N                the bench panel's /sub/dyn with N Hysteria2 servers (S0...; the port-hopping range)
   offer-panel            the bench panel's /sub/dyn with a server that answers nothing ("dead") and one that works
+  offer-names            a server through the port-hopping range ("first") and one on 443 ("good"), both by the bench's
+                         name srv.stand.test, so that a block stops the name
+  port-dead PORT|off     the bench stops answering on UDP PORT (before the hopping range's DNAT), or answers again
   internet NAME          prints "ok" once NAME is activated and the bench internet answers through it
   browser MODE           Chromium against the bench through a Hysteria2 session in MODE with the user's list
                          through the VPN holding ya.ru; prints where its flows went, as JSON
@@ -307,6 +310,16 @@ elif sys.argv[1] == "panel":
 elif sys.argv[1] == "offer-panel":
     from test_67_subscription_merge import link, serve
     serve([link(4999, "dead"), link(443, "good")])
+elif sys.argv[1] == "offer-names":
+    from test_67_subscription_merge import link, serve
+    serve([link(20001, "first").replace("198.51.100.1", "srv.stand.test"),
+           link(443, "good").replace("198.51.100.1", "srv.stand.test")])
+elif sys.argv[1] == "port-dead":
+    n = "ip netns exec stand nft"
+    sh(f"{n} destroy table inet tst-port", check=False)
+    if sys.argv[2] != "off":
+        sh(f"{n} add table inet tst-port && {n} add chain inet tst-port pre '{{ type filter hook prerouting priority -200; }}' "
+           f"&& {n} add rule inet tst-port pre udp dport {sys.argv[2]} drop")
 elif sys.argv[1] == "internet":
     up = wait_for(lambda: sh(f"nmcli -g GENERAL.STATE connection show '{sys.argv[2]}'").strip() == "activated", 40)
     print("ok" if up and "pnv stand: internet" in fetch("http://stand.test/", timeout=5) else "no internet")
