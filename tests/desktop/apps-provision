@@ -1,0 +1,64 @@
+#!/bin/bash
+# apps-provision: the applications 12.6-12.8 follow, from their vendors, into the VM (12.5). Run as root on the guest
+# with the bench down (its route has no internet), then bring the bench up and take the snapshot "apps". The vendors'
+# own apt sources and updaters are removed afterwards, so that the snapshot stays as it was made; their licences keep
+# these packages out of CI. Prints each application's version.
+set -euo pipefail
+dl=/var/cache/pnv-apps
+mkdir -p "$dl" /etc/apt/keyrings
+cd "$dl"
+export DEBIAN_FRONTEND=noninteractive
+
+fetch() { [ -s "$2" ] || curl -fsSL --retry 3 -o "$2" "$1"; }
+
+# Vendors that publish a .deb at a fixed address.
+fetch https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb chrome.deb
+fetch "https://discord.com/api/download?platform=linux&format=deb" discord.deb
+fetch "https://code.visualstudio.com/sha/download?build=stable&os=linux-deb-x64" code.deb
+fetch "https://browser.yandex.ru/download/?os=linux&package=deb&x64=1" yandex.deb
+
+# Vendors that publish an apt repository: the source only for the installation.
+repo() { # name key-url line
+  fetch "$2" "/etc/apt/keyrings/pnv-$1.asc"
+  printf 'Types: deb\n%s\nSigned-By: /etc/apt/keyrings/pnv-%s.asc\n' "$3" "$1" > "/etc/apt/sources.list.d/pnv-$1.sources"
+}
+repo brave https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg \
+  $'URIs: https://brave-browser-apt-release.s3.brave.com/\nSuites: stable\nComponents: main'
+repo vivaldi https://repo.vivaldi.com/archive/linux_signing_key.pub \
+  $'URIs: https://repo.vivaldi.com/archive/deb/\nSuites: stable\nComponents: main'
+repo edge https://packages.microsoft.com/keys/microsoft.asc \
+  $'URIs: https://packages.microsoft.com/repos/edge\nSuites: stable\nComponents: main'
+repo signal https://updates.signal.org/desktop/apt/keys.asc \
+  $'URIs: https://updates.signal.org/desktop/apt\nSuites: xenial\nComponents: main'
+repo element https://packages.element.io/debian/element-io-archive-keyring.gpg \
+  $'URIs: https://packages.element.io/debian/\nSuites: default\nComponents: main'
+repo opera https://deb.opera.com/archive.key \
+  $'URIs: https://deb.opera.com/opera-stable/\nSuites: stable\nComponents: non-free'
+
+apt-get update -q
+apt-get install -y -q ./chrome.deb ./discord.deb ./code.deb ./yandex.deb \
+  opera-stable brave-browser vivaldi-stable microsoft-edge-stable signal-desktop element-desktop telegram-desktop flatpak
+
+# Telegram from its site: a tarball the user unpacks; it writes its own desktop file at first start.
+fetch https://telegram.org/dl/desktop/linux tsetup.tar.xz
+rm -rf /opt/Telegram && tar -xJf tsetup.tar.xz -C /opt
+
+# Flathub: Telegram, Chromium and an Electron application, system-wide.
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install -y --noninteractive flathub org.telegram.desktop org.chromium.Chromium im.riot.Riot
+
+# The snapshot stays still: no vendor source or updater left.
+# The vendors write theirs as .list or .sources, and their packages add them again on upgrade.
+for f in google-chrome opera-stable yandex-browser vscode microsoft-edge brave-browser-release vivaldi discord pnv-*; do
+  rm -f /etc/apt/sources.list.d/$f.list /etc/apt/sources.list.d/$f.sources
+done
+rm -f /etc/cron.daily/google-chrome /etc/cron.daily/opera-browser /etc/cron.daily/yandex-browser* \
+  /etc/cron.daily/microsoft-edge /etc/cron.daily/vivaldi /etc/cron.daily/brave-browser
+apt-get update -q >/dev/null
+
+for p in google-chrome-stable yandex-browser-stable brave-browser vivaldi-stable opera-stable microsoft-edge-stable \
+  discord signal-desktop element-desktop code telegram-desktop; do
+  printf '%s %s\n' "$p" "$(dpkg-query -W -f='${Version}' "$p" 2>/dev/null || echo missing)"
+done
+printf 'telegram.org %s\n' "$(/opt/Telegram/Telegram --version 2>/dev/null | head -1 || echo unknown)"
+flatpak list --app --columns=application,version
