@@ -33,6 +33,10 @@
                          capture of the uplink: prints {direct, uplink}
   relogin                every session of pnv's ends and sddm, restarted, logs it in again, so that its user manager and
                          app.slice are new (run detached: ssh goes with them); waits for Plasma
+  browser-oracle DESKTOP forced|direct
+                         a session for pnv alone listing the browser DESKTOP (its desktop id) through the VPN in “only
+                         blocked sites”, or directly in the full tunnel; the browser opens the neutral site as from a
+                         link (xdg-open); prints where its flows went (uplink, tunnel) and its processes' units, as JSON
   forced-block NAME      the same session with the kill switch, its daemon killed after success: the applications stay
                          blocked with it; prints its UUID
 Run as root from tests/integration/cases (PYTHONPATH=.:..)."""
@@ -203,6 +207,56 @@ def relogin():
     time.sleep(10)
 
 
+def browser_oracle(desktop, kind):
+    from helpers import lists_mirror
+    from test_61_routing import routing_up, up
+    from test_66_forced import forced as forced_profile, forced_tun
+    name, app = "pnv-d-oracle", desktop.removesuffix(".desktop")
+    if kind == "forced":
+        uuid = forced_profile(name, proxied_apps=app)
+        with lists_mirror():
+            routing_up(name, uuid, "blocked")
+        tunnel = forced_tun(uuid)
+    else:
+        from test_32_network import hy2
+        uuid = hy2(name, data={"schema": "4", "direct-apps": app})
+        sh(f"nmcli connection modify {name} connection.permissions user:pnv")
+        up(name, uuid)
+        tunnel = "pnv-" + uuid[:8]
+    caps = {where: captured(iface, f"host {NEUTRAL}", 40) for where, iface in (("uplink", "stand-cli"), ("tunnel", tunnel))}
+    time.sleep(1)
+    try:
+        sockets = {}
+        browse = subprocess.Popen(["bash", "/tmp/browse.sh", desktop])
+        end = time.time() + 18
+        while time.time() < end:
+            for line in sh("ss -tanp --cgroup", check=False).splitlines():
+                if f"{NEUTRAL}:80" in line and "cgroup:" in line:
+                    cg = (line.split("cgroup:")[1].split() or ["?"])[0].rsplit("/", 1)[-1]
+                    sockets[cg] = sockets.get(cg, 0) + 1
+            time.sleep(0.3)
+        browse.wait(timeout=60)
+        units = {}
+        for pid in sh("pgrep -u pnv", check=False).split():
+            try:
+                exe = os.readlink(f"/proc/{pid}/exe")
+                unit = open(f"/proc/{pid}/cgroup").read().strip().rsplit("/", 1)[1]
+            except OSError:
+                continue
+            if exe.startswith(("/opt/", "/usr/lib/x86_64-linux-gnu/opera")):
+                units[unit] = units.get(unit, 0) + 1
+    finally:
+        for n in ("chrome", "yandex_browser", "brave", "vivaldi-bin", "opera", "msedge"):
+            sh(f"pkill -x {n}", check=False)
+        for c in caps.values():
+            c.terminate()
+        flows = {where: sum(f"{NEUTRAL}.80" in line for line in c.communicate()[0].splitlines())
+                 for where, c in caps.items()}
+        sh(f"nmcli -w 10 connection down {name}", check=False)
+        sh(f"nmcli connection delete {name}", check=False)
+    print(json.dumps({"app": app, "kind": kind, **flows, "units": units, "sockets to the site": sockets}))
+
+
 def forced_block(name):
     from helpers import lists_mirror, units
     from test_60_killswitch import daemon_of
@@ -350,6 +404,8 @@ elif sys.argv[1] == "forced-probe":
     forced_probe()
 elif sys.argv[1] == "relogin":
     relogin()
+elif sys.argv[1] == "browser-oracle":
+    browser_oracle(sys.argv[2], sys.argv[3])
 elif sys.argv[1] == "forced-block":
     forced_block(sys.argv[2])
 elif sys.argv[1] == "degraded":
