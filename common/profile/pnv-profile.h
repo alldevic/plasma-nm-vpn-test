@@ -378,11 +378,19 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC(PnvProfile, pnv_profile_free)
  * IPv6 entry in dns, address or allowed-ips, else 1, which the 0.1.0 daemon still reads. */
 guint pnv_profile_schema_needed(const char *service, GHashTable *data);
 
-/* The ids an application's own scopes carry when it moves itself out of the unit Plasma started it in (11.11):
- * Chromium's browser process goes to app-org.chromium.Chromium-<pid>.scope. NULL-terminated, empty for most. */
-const char *const *pnv_app_aliases(const char *desktop_id);
-/* The same application: one id, or one the other's alias (the lists are checked after the aliases, 11.18). */
-gboolean pnv_app_same(const char *a, const char *b);
+/* The ids an application's own scopes carry when its main process moves itself out of the unit Plasma started it in
+ * (11.11, 12.11): Chromium's browser process goes to app-org.chromium.Chromium-<pid>.scope. For a direct list only an
+ * application's own name, never a shared one; at a schema, the aliases it knew. NULL-terminated, empty for most. */
+const char *const *pnv_app_aliases(const char *desktop_id, gboolean direct, guint schema);
+/* A scope name other programs move into too: never direct. */
+gboolean pnv_app_shared(const char *name);
+/* The schema a forced entry needs: 6 for one only 0.6.0 follows. */
+guint pnv_app_since(const char *desktop_id);
+/* FALSE for an application that cannot be followed as Plasma starts it (Telegram, 12.6): it follows the mode. */
+gboolean pnv_app_followed(const char *desktop_id);
+/* The same application forced and direct: their ids, aliases included, meet (the lists are checked after the
+ * aliases, 11.18; per kind, 12.11). */
+gboolean pnv_app_same(const char *forced, const char *direct, guint schema);
 
 /* One field on its own, as the editor forms check it (against the current schema). */
 gboolean pnv_check_field(const char *service, const char *key, const char *value, const PnvList *extra_allowed,

@@ -994,27 +994,69 @@ static gboolean check_dns(const Protocol *protocol, const PnvProfile *profile, P
 }
 
 /* An application goes one way (11.9): one in both lists is refused, not resolved by precedence. */
-/* Checked in the VM: KIO starts the application, and its browser process moves itself into the alias's scope. */
+/* The applications whose main process moves itself out of the unit Plasma starts it in, into a scope of another name
+ * (11.11, 12.6, checked in the VM). A shared name, one other programs move into too (Chromium's own, which Opera,
+ * Brave, Edge and Yandex Browser take), only forces: in a direct list it would send them around the VPN (0.5.1).
+ * since: the schema a forced entry needs (6 where only 0.6.0 follows it, 12.10); added: the schema the alias came
+ * with, so that a profile older than it is not refused for an overlap it makes (12.11). */
 static const struct {
     const char *id;
-    const char *const aliases[2];
-} aliases[] = {
-    {"chromium", {"org.chromium.Chromium", NULL}},
+    const char *const alias[2];
+    gboolean shared;
+    guint since, added;
+} moves[] = {
+    {"chromium", {"org.chromium.Chromium", NULL}, TRUE, 5, 5},
+    {"opera", {"org.chromium.Chromium", NULL}, TRUE, 6, 6},
+    {"signal-desktop", {"signal", NULL}, TRUE, 6, 6},
+    {"google-chrome", {"com.google.Chrome", NULL}, FALSE, 5, 6},
+    {"vivaldi-stable", {"com.vivaldi.Vivaldi", NULL}, FALSE, 5, 6},
 };
 
-const char *const *pnv_app_aliases(const char *desktop_id)
+/* Started through the session bus (DBusActivatable), so it runs in the bus's own unit with every other activated
+ * service (12.6): Telegram's builds from Debian, Flathub and its site (which adds "._<hash>" to its id). */
+static const char *const unfollowed[] = {"org.telegram.desktop", NULL};
+
+const char *const *pnv_app_aliases(const char *desktop_id, gboolean direct, guint schema)
 {
     static const char *const none[] = {NULL};
 
-    for (gsize i = 0; i < G_N_ELEMENTS(aliases); i++)
-        if (g_str_equal(aliases[i].id, desktop_id))
-            return aliases[i].aliases;
+    for (gsize i = 0; i < G_N_ELEMENTS(moves); i++)
+        if (g_str_equal(moves[i].id, desktop_id) && !(direct && moves[i].shared) && moves[i].added <= schema)
+            return moves[i].alias;
     return none;
 }
 
-gboolean pnv_app_same(const char *a, const char *b)
+gboolean pnv_app_shared(const char *name)
 {
-    return g_str_equal(a, b) || g_strv_contains(pnv_app_aliases(a), b) || g_strv_contains(pnv_app_aliases(b), a);
+    for (gsize i = 0; i < G_N_ELEMENTS(moves); i++)
+        if (moves[i].shared && g_str_equal(moves[i].alias[0], name))
+            return TRUE;
+    return FALSE;
+}
+
+guint pnv_app_since(const char *desktop_id)
+{
+    for (gsize i = 0; i < G_N_ELEMENTS(moves); i++)
+        if (g_str_equal(moves[i].id, desktop_id))
+            return moves[i].since;
+    return 5;
+}
+
+gboolean pnv_app_followed(const char *desktop_id)
+{
+    for (const char *const *u = unfollowed; *u; u++)
+        if (g_str_equal(desktop_id, *u) ||
+            (g_str_has_prefix(desktop_id, *u) && g_str_has_prefix(desktop_id + strlen(*u), "._")))
+            return FALSE;
+    return TRUE;
+}
+
+gboolean pnv_app_same(const char *forced, const char *direct, guint schema)
+{
+    const char *const *f = pnv_app_aliases(forced, FALSE, schema), *const *d = pnv_app_aliases(direct, TRUE, schema);
+
+    return g_str_equal(forced, direct) || g_strv_contains(f, direct) || g_strv_contains(d, forced) ||
+           (*f && g_strv_contains(d, *f));
 }
 
 static gboolean check_apps(const PnvProfile *profile, PnvProblem *p)
@@ -1023,7 +1065,7 @@ static gboolean check_apps(const PnvProfile *profile, PnvProblem *p)
         return TRUE;
     for (guint i = 0; i < profile->proxied_apps->len; i++)
         for (guint j = 0; j < profile->direct_apps->len; j++)
-            if (pnv_app_same(profile->proxied_apps->pdata[i], profile->direct_apps->pdata[j]))
+            if (pnv_app_same(profile->proxied_apps->pdata[i], profile->direct_apps->pdata[j], profile->schema))
                 return fail(p, PNV_E_APP_BOTH, "proxied-apps", profile->proxied_apps->pdata[i], 0, 0);
     return TRUE;
 }
@@ -1176,6 +1218,11 @@ guint pnv_profile_schema_needed(const char *service, GHashTable *data)
             needed = MAX(needed, 2);
         if (f->type == T_CHOICE && f->later && g_strv_contains(f->later, value))
             needed = MAX(needed, f->later_since);
+        if (g_str_equal(key, "proxied-apps")) {
+            g_auto(GStrv) ids = g_strsplit(value, ",", -1);
+            for (char **id = ids; *id; id++)
+                needed = MAX(needed, pnv_app_since(g_strstrip(*id)));
+        }
     }
     return needed;
 }

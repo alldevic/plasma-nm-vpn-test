@@ -9,7 +9,11 @@
  * (11.9) a second kind, the applications forced through the tunnel (proxied-apps). With them, forced is the default
  * (11.11): the watcher classifies the units it has seen that are not forced, into fcls5_<uuid> (app units, level 5)
  * and fcls4_<uuid> (the manager's other slices, level 4), and everything else of the owner's is forced; so a unit
- * not seen yet, one past the cap and the slice recreated at login are on the safe side. */
+ * not seen yet, one past the cap and the slice recreated at login are on the safe side. From 0.6.0 (12.11) a scope an
+ * application moves itself into takes the kind of the unit it came from (origin.c): forced always, direct only for the
+ * process the manager started for that unit; forced wins over direct, by name or by origin. A later session's watcher
+ * finds the origin again by the children the process left in the unit (NetworkManager's ProtectControlGroups keeps
+ * the cgroups read-only for it, so nothing can be kept on the scope). */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
@@ -30,10 +34,23 @@
 #define EVENTS (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_ONLYDIR | IN_DELETE_SELF)
 
 typedef struct {
-    const char *set;   /* the set's prefix */
+    const char *set;    /* the set's prefix */
     GPtrArray *escaped;
-    GHashTable *units; /* name → inode (guint64) */
+    GPtrArray *service; /* a direct entry of a shared name (12.11): its own unit only, never a scope */
+    GHashTable *units;  /* name → inode (guint64) */
 } Kind;
+
+/* A scope whose process is still to be seen in it, pinned (12.11). */
+typedef struct {
+    pid_t pid;
+    int pidfd;
+    guint kind, tries;
+    char *origin;
+} Pending;
+
+/* How long a scope waits for its process: 50 × 20 ms. */
+#define SETTLE_MS 20
+#define SETTLE_TRIES 50
 
 enum { FORCED, DIRECT, KINDS };
 
@@ -43,8 +60,11 @@ struct PnvAppWatch {
     Kind kinds[KINDS];
     gboolean forced;        /* classify (11.11) */
     GHashTable *classified; /* name → inode (guint64): units in fcls5 */
+    GHashTable *moved;      /* name → its origin's kind + 1 (12.11) */
+    GHashTable *pending;    /* name → Pending */
+    char *manager;
     int slice, inotify;
-    guint source, retry;
+    guint source, retry, settle;
     gboolean capped;
 };
 
@@ -89,14 +109,35 @@ static gboolean nft(PnvSession *s, const char *script)
     return ok;
 }
 
-/* The kind a unit belongs to, forced first; KINDS: none. */
+static guint by_name(PnvAppWatch *w, const char *name)
+{
+    gsize n = strlen(name);
+
+    for (guint k = 0; k < KINDS; k++) {
+        for (guint i = 0; i < w->kinds[k].escaped->len; i++)
+            if (pnv_app_unit_matches(name, n, w->kinds[k].escaped->pdata[i]))
+                return k;
+        for (guint i = 0; i < w->kinds[k].service->len; i++)
+            if (g_str_has_suffix(name, ".service") && pnv_app_unit_matches(name, n, w->kinds[k].service->pdata[i]))
+                return k;
+    }
+    return KINDS;
+}
+
+/* The kind a unit belongs to, by its name or its origin, forced first; KINDS: none. */
 static guint kind_of(PnvAppWatch *w, const char *name)
 {
-    for (guint k = 0; k < KINDS; k++)
-        for (guint i = 0; i < w->kinds[k].escaped->len; i++)
-            if (pnv_app_unit_matches(name, strlen(name), w->kinds[k].escaped->pdata[i]))
-                return k;
-    return KINDS;
+    gpointer moved = g_hash_table_lookup(w->moved, name);
+
+    return MIN(by_name(w, name), moved ? GPOINTER_TO_UINT(moved) - 1 : KINDS);
+}
+
+/* The kind a scope inherits from the unit its process came from. */
+static guint inherited(PnvAppWatch *w, const char *origin, gboolean main)
+{
+    guint k = kind_of(w, origin);
+
+    return k == DIRECT && !main ? KINDS : k;
 }
 
 static void classify(PnvAppWatch *w, const char *name, guint64 inode)
@@ -118,6 +159,8 @@ static void add(PnvAppWatch *w, const char *name)
     guint cap = PNV_APPS_CAP;
     struct stat st;
 
+    if (g_hash_table_contains(w->pending, name))
+        return;
     /* Not forced: classified as soon as seen, the directory itself and no link. */
     if (k != FORCED && fstatat(w->slice, name, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISDIR(st.st_mode))
         classify(w, name, st.st_ino);
@@ -157,6 +200,8 @@ static void drop(PnvAppWatch *w, const char *name)
 {
     guint64 *classified = w->forced ? g_hash_table_lookup(w->classified, name) : NULL;
 
+    g_hash_table_remove(w->moved, name);
+    g_hash_table_remove(w->pending, name);
     if (classified) {
         g_autofree char *set = set_name("fcls5", w->session->uuid);
         g_autofree char *script =
@@ -175,6 +220,113 @@ static void drop(PnvAppWatch *w, const char *name)
         nft(w->session, script);
         g_hash_table_remove(w->kinds[k].units, name);
     }
+}
+
+static void pending_free(gpointer data)
+{
+    Pending *p = data;
+
+    close(p->pidfd);
+    g_free(p->origin);
+    g_free(p);
+}
+
+static char **followed_units(PnvAppWatch *w)
+{
+    GPtrArray *all = g_ptr_array_new();
+    GHashTableIter it;
+    gpointer name;
+
+    for (guint k = 0; k < KINDS; k++) {
+        g_hash_table_iter_init(&it, w->kinds[k].units);
+        while (g_hash_table_iter_next(&it, &name, NULL))
+            g_ptr_array_add(all, g_strdup(name));
+    }
+    g_hash_table_iter_init(&it, w->moved);
+    while (g_hash_table_iter_next(&it, &name, NULL))
+        if (!g_ptr_array_find_with_equal_func(all, name, g_str_equal, NULL))
+            g_ptr_array_add(all, g_strdup(name));
+    g_ptr_array_add(all, NULL);
+    return (char **)g_ptr_array_free(all, FALSE);
+}
+
+static void decide(PnvAppWatch *w, const char *name, guint kind, const char *origin)
+{
+    g_hash_table_insert(w->moved, g_strdup(name), GUINT_TO_POINTER(kind + 1));
+    pnv_message(w->session, "applications: %s came from %s, %s", name, origin,
+                kind == FORCED ? "through the VPN" : "directly");
+}
+
+static gboolean settle(gpointer data)
+{
+    PnvAppWatch *w = data;
+    g_autoptr(GPtrArray) done = g_ptr_array_new_with_free_func(g_free);
+    GHashTableIter it;
+    gpointer name, value;
+
+    g_hash_table_iter_init(&it, w->pending);
+    while (g_hash_table_iter_next(&it, &name, &value)) {
+        Pending *p = value;
+        gboolean alive = pnv_origin_alive(p->pidfd);
+
+        if (alive && pnv_scope_holds(w->slice, name, p->pid))
+            decide(w, name, p->kind, p->origin);
+        else if (alive && ++p->tries < SETTLE_TRIES)
+            continue;
+        g_ptr_array_add(done, g_strdup(name));
+    }
+    for (guint i = 0; i < done->len; i++) {
+        g_hash_table_remove(w->pending, done->pdata[i]);
+        add(w, done->pdata[i]);
+    }
+    if (g_hash_table_size(w->pending))
+        return G_SOURCE_CONTINUE;
+    w->settle = 0;
+    return G_SOURCE_REMOVE;
+}
+
+/* A scope's origin, read before any nft call: the process moves on (12.11). At a rescan only a scope its process is in
+ * already, its origin found by its children. What has none falls back to its name. */
+static void probe(PnvAppWatch *w, const char *name, gboolean created)
+{
+    g_auto(GStrv) followed = NULL;
+    PnvOrigin o = {.manager = w->manager, .pidfd = -1};
+    pid_t pid;
+    guint k;
+
+    if (by_name(w, name) == FORCED || g_hash_table_contains(w->moved, name) ||
+        g_hash_table_contains(w->pending, name) || !pnv_scope_pid(name, strlen(name), &pid))
+        return;
+#ifdef PNV_TEST_HOOKS
+    /* apps-no-origin: no scope's origin is found, as when its process is gone (12.11). */
+    if (pnv_test_hook(w->session, "apps-no-origin"))
+        return;
+#endif
+    o.followed = followed = followed_units(w);
+    if (!pnv_origin_find(&o, w->slice, name))
+        goto out;
+    k = inherited(w, o.unit, o.main);
+    if (k == KINDS || (!o.inside && !created)) {
+        if (k == KINDS && kind_of(w, o.unit) == DIRECT)
+            pnv_message(w->session, "applications: %s came from %s, not its own process: by its name", name, o.unit);
+        goto out;
+    }
+    if (o.inside) {
+        decide(w, name, k, o.unit);
+        goto out;
+    }
+    {
+        Pending p = {.pid = o.pid, .pidfd = o.pidfd, .kind = k, .origin = o.unit};
+        g_hash_table_insert(w->pending, g_strdup(name), g_memdup2(&p, sizeof p));
+    }
+    o.pidfd = -1;
+    o.unit = NULL;
+    if (!w->settle)
+        w->settle = g_timeout_add(SETTLE_MS, settle, w);
+out:
+    if (o.pidfd >= 0)
+        close(o.pidfd);
+    g_free(o.unit);
 }
 
 static void rescan(PnvAppWatch *w)
@@ -208,6 +360,14 @@ static void rescan(PnvAppWatch *w)
             g_ptr_array_add(gone, g_strdup(name));
     for (guint i = 0; i < gone->len; i++)
         drop(w, gone->pdata[i]);
+    /* The units first, then the scopes, whose origins are among them. */
+    g_hash_table_iter_init(&it, present);
+    while (g_hash_table_iter_next(&it, &name, NULL))
+        if (!pnv_scope_pid(name, strlen(name), &(pid_t){0}))
+            add(w, name);
+    g_hash_table_iter_init(&it, present);
+    while (g_hash_table_iter_next(&it, &name, NULL))
+        probe(w, name, FALSE);
     g_hash_table_iter_init(&it, present);
     while (g_hash_table_iter_next(&it, &name, NULL))
         add(w, name);
@@ -216,6 +376,8 @@ static void rescan(PnvAppWatch *w)
 static void close_slice(PnvAppWatch *w)
 {
     g_clear_handle_id(&w->source, g_source_remove);
+    g_clear_handle_id(&w->settle, g_source_remove);
+    g_hash_table_remove_all(w->pending);
     if (w->inotify >= 0)
         close(w->inotify);
     if (w->slice >= 0)
@@ -255,6 +417,7 @@ static void lost(PnvAppWatch *w)
             g_ptr_array_add(all, g_strdup(name));
     for (guint i = 0; i < all->len; i++)
         drop(w, all->pdata[i]);
+    g_hash_table_remove_all(w->moved);
     if (!w->retry)
         w->retry = g_timeout_add_seconds(RETRY_S, retry, w);
     unsure(w, TRUE);
@@ -268,6 +431,12 @@ static gboolean events(int fd, GIOCondition condition G_GNUC_UNUSED, gpointer da
 
     if (n <= 0)
         return G_SOURCE_CONTINUE;
+    for (char *at = buffer; at < buffer + n;) {
+        const struct inotify_event *e = (const struct inotify_event *)at;
+        at += sizeof *e + e->len;
+        if (e->len && (e->mask & IN_CREATE))
+            probe(w, e->name, TRUE);
+    }
     for (char *at = buffer; at < buffer + n;) {
         const struct inotify_event *e = (const struct inotify_event *)at;
         at += sizeof *e + e->len;
@@ -353,8 +522,12 @@ void pnv_app_watch_free(PnvAppWatch *w)
     for (guint k = 0; k < KINDS; k++) {
         g_hash_table_unref(w->kinds[k].units);
         g_ptr_array_unref(w->kinds[k].escaped);
+        g_ptr_array_unref(w->kinds[k].service);
     }
     g_hash_table_unref(w->classified);
+    g_hash_table_unref(w->moved);
+    g_hash_table_unref(w->pending);
+    g_free(w->manager);
     g_free(w);
 }
 
@@ -442,18 +615,30 @@ void pnv_session_apps_start(PnvSession *s)
     w->slice = w->inotify = -1;
     w->forced = s->forced_wanted;
     w->classified = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+    w->moved = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+    w->pending = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, pending_free);
+    w->manager = g_strdup_printf("/user.slice/user-%1$u.slice/user@%1$u.service", (guint)uid);
     for (guint k = 0; k < KINDS; k++) {
         w->kinds[k].set = prefixes[k];
         w->kinds[k].units = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
         w->kinds[k].escaped = g_ptr_array_new_with_free_func(g_free);
+        w->kinds[k].service = g_ptr_array_new_with_free_func(g_free);
         for (guint i = 0; lists[k] && i < lists[k]->len; i++) {
-            g_ptr_array_add(w->kinds[k].escaped, pnv_app_escape(lists[k]->pdata[i]));
-            /* An alias only ever forces more: other browsers move into Chromium's own scope name too (Opera,
-             * Brave, Edge, Yandex Browser), so a direct list never takes one (0.5.1). */
-            for (const char *const *a = pnv_app_aliases(lists[k]->pdata[i]); k == FORCED && *a; a++)
+            const char *id = lists[k]->pdata[i];
+            /* Other browsers move into Chromium's own scope name too (Opera, Brave, Edge, Yandex Browser): a direct
+             * list never takes a shared name's scope (0.5.1, 12.11). */
+            g_ptr_array_add(k == DIRECT && pnv_app_shared(id) ? w->kinds[k].service : w->kinds[k].escaped,
+                            pnv_app_escape(id));
+            for (const char *const *a = pnv_app_aliases(id, k == DIRECT, PNV_SCHEMA_VERSION); *a; a++)
                 g_ptr_array_add(w->kinds[k].escaped, pnv_app_escape(*a));
         }
     }
+    /* A profile or lists older than an alias may now name one application both ways: forced wins (12.11). */
+    for (guint i = 0; lists[FORCED] && i < lists[FORCED]->len; i++)
+        for (guint j = 0; lists[DIRECT] && j < lists[DIRECT]->len; j++)
+            if (pnv_app_same(lists[FORCED]->pdata[i], lists[DIRECT]->pdata[j], PNV_SCHEMA_VERSION))
+                pnv_message(s, "applications: %s and %s are one application; it goes through the VPN",
+                            (char *)lists[FORCED]->pdata[i], (char *)lists[DIRECT]->pdata[j]);
     s->apps = w;
     pnv_session_add_cleanup(s, "applications", apps_cleanup);
 #ifdef PNV_TEST_HOOKS

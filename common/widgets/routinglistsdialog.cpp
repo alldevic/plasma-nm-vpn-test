@@ -471,6 +471,13 @@ void PnvRoutingListsDialog::fillApps(const PnvRoutingList &list)
                                                     "plasma-nm-vpn cannot tell apart: it follows the mode."));
             if (!list.apps.contains(a.id))
                 item->setFlags(item->flags() & ~(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled));
+        } else if (!pnv_app_followed(a.id.toUtf8().constData())) {
+            // Started through the session bus, in its unit with every other activated service (12.6).
+            item->setText(i18nc("@item an application in a list", "%1 (cannot be followed)", a.name));
+            item->setToolTip(i18nc("@info:tooltip", "Plasma starts this application through the session bus, where "
+                                                    "plasma-nm-vpn cannot tell it apart: it follows the mode."));
+            if (!list.apps.contains(a.id))
+                item->setFlags(item->flags() & ~(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled));
         }
         shown << a.id;
     }
@@ -551,12 +558,15 @@ QStringList PnvRoutingListsDialog::problems(const PnvRoutingList &list, const QL
         {"direct-subnets", list.subnets, i18nc("@label", "%1, addresses and subnets", title)},
         {"direct-apps", list.apps, i18nc("@label", "%1, applications", title)},
     };
-    // One application goes one way (11.14), an alias included (11.18).
-    const auto among = [](const QStringList &apps, const QString &a) {
+    // One application goes one way (11.14), an alias included (11.18), each kind's own (12.11).
+    const auto among = [&list](const QStringList &apps, const QString &a) {
         const QByteArray id = a.toUtf8();
-        for (const QString &b : apps)
-            if (pnv_app_same(id.constData(), b.toUtf8().constData()))
+        for (const QString &b : apps) {
+            const QByteArray other = b.toUtf8();
+            if (list.direct ? pnv_app_same(other.constData(), id.constData(), PNV_SCHEMA_VERSION)
+                            : pnv_app_same(id.constData(), other.constData(), PNV_SCHEMA_VERSION))
                 return true;
+        }
         return false;
     };
     for (const QString &a : list.apps)

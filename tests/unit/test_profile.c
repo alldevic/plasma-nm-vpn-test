@@ -761,6 +761,14 @@ static void test_routing(void)
     /* Applications forced through the tunnel (11.9): schema 5, never one that also goes directly. */
     g_hash_table_insert(awg, "proxied-apps", "org.mozilla.firefox");
     g_assert_cmpuint(pnv_profile_schema_needed(PNV_SERVICE_AMNEZIAWG, awg), ==, 5);
+    /* A forced entry only 0.6.0 follows (by the move or a new alias): schema 6 (12.10). */
+    g_hash_table_insert(awg, "proxied-apps", "org.mozilla.firefox, opera");
+    g_assert_cmpuint(pnv_profile_schema_needed(PNV_SERVICE_AMNEZIAWG, awg), ==, 6);
+    g_hash_table_insert(awg, "proxied-apps", "signal-desktop");
+    g_assert_cmpuint(pnv_profile_schema_needed(PNV_SERVICE_AMNEZIAWG, awg), ==, 6);
+    g_hash_table_insert(awg, "proxied-apps", "google-chrome");
+    g_assert_cmpuint(pnv_profile_schema_needed(PNV_SERVICE_AMNEZIAWG, awg), ==, 5);
+    g_hash_table_insert(awg, "proxied-apps", "org.mozilla.firefox");
     {
         const char *data[] = {"server=198.51.100.1", "ports=443", "schema=5", "direct-apps=org.kde.dolphin",
                               "proxied-apps=org.mozilla.firefox", NULL};
@@ -782,6 +790,20 @@ static void test_routing(void)
             g_autoptr(PnvProfile) alias = parse(data, secrets, &q4);
             g_assert_null(alias);
             g_assert_cmpint(q4.code, ==, PNV_E_APP_BOTH);
+            data[4] = "proxied-apps=org.mozilla.firefox";
+        }
+        /* An alias new in 0.6.0 refuses at schema 6 only: an older profile still connects (12.11). */
+        {
+            g_auto(PnvProblem) q5 = {0}, q6 = {0};
+            data[3] = "direct-apps=org.chromium.Chromium";
+            data[4] = "proxied-apps=opera";
+            g_autoptr(PnvProfile) old5 = parse(data, secrets, &q5);
+            g_assert_nonnull(old5);
+            data[2] = "schema=6";
+            g_autoptr(PnvProfile) new6 = parse(data, secrets, &q6);
+            g_assert_null(new6);
+            g_assert_cmpint(q6.code, ==, PNV_E_APP_BOTH);
+            data[2] = "schema=5";
             data[4] = "proxied-apps=org.mozilla.firefox";
         }
         data[2] = "schema=4";

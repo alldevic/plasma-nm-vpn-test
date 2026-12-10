@@ -316,11 +316,15 @@ private Q_SLOTS:
         QVERIFY2(PnvRoutingLists::save(withApps, &error), qPrintable(error));
         PnvRoutingListsDialog dialog;
         dialog.setInstalled({{QStringLiteral("firefox-esr"), QStringLiteral("Firefox ESR"), QString(), true},
-                             {QStringLiteral("org.kde.dolphin"), QStringLiteral("Dolphin"), QString(), false}});
+                             {QStringLiteral("org.kde.dolphin"), QStringLiteral("Dolphin"), QString(), false},
+                             {QStringLiteral("org.telegram.desktop"), QStringLiteral("Telegram"), QString(), false}});
         auto *apps = dialog.findChild<QListWidget *>(QStringLiteral("listApps"));
-        QCOMPARE(apps->count(), 3);
-        QCOMPARE(apps->item(2)->text(), QStringLiteral("gone.app (not installed)"));
-        QCOMPARE(apps->item(2)->checkState(), Qt::Checked);
+        QCOMPARE(apps->count(), 4);
+        // Telegram cannot be followed (12.11): said, and not offered.
+        QCOMPARE(apps->item(2)->text(), QStringLiteral("Telegram (cannot be followed)"));
+        QVERIFY(!(apps->item(2)->flags() & Qt::ItemIsEnabled));
+        QCOMPARE(apps->item(3)->text(), QStringLiteral("gone.app (not installed)"));
+        QCOMPARE(apps->item(3)->checkState(), Qt::Checked);
         QVERIFY(dialog.findChild<QLabel *>(QStringLiteral("appWarning"))->text().contains(QLatin1String("Firefox ESR")));
         apps->item(1)->setCheckState(Qt::Checked);
         dialog.findChild<QLineEdit *>(QStringLiteral("listAppSearch"))->setText(QStringLiteral("dolph"));

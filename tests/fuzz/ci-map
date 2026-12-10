@@ -14,6 +14,7 @@ common/daemon/pnv-reslink.h             reslink dns
 common/daemon/resrules.c                reslink
 common/daemon/pnv-resrules.h            reslink appmatch
 common/daemon/appmatch.c                appmatch
+common/daemon/origin.c                  appmatch
 common/daemon/pnv-apps.h                appmatch
 common/daemon/CMakeLists.txt            reslink appmatch
 tests/fuzz/fuzz_import.c                import-hysteria2 import-vless import-amneziawg import-tuic import-anytls import-trojan import-shadowsocks import-client-json import-vmess import-amnezia

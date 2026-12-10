@@ -1,6 +1,6 @@
 # Root's rules for the session resolver's records (10.15) and the application matcher (10.19): pure, for the tests
-# and the fuzz targets too.
-add_library(pnv-resrules STATIC resrules.c appmatch.c)
+# and the fuzz targets too; the origin of a new scope (12.11).
+add_library(pnv-resrules STATIC resrules.c appmatch.c origin.c)
 target_include_directories(pnv-resrules PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(pnv-resrules PUBLIC pnv-profile)
 

@@ -168,13 +168,14 @@ GPtrArray *pnv_user_lists_parse(const char *text, gsize length, PnvUserListsVerd
             !valid_entries("direct-subnets", list->subnets, &verdict->problem) ||
             !valid_entries("direct-apps", list->apps, &verdict->problem))
             return refuse(verdict, PNV_USER_LISTS_BAD_ENTRY, i);
-        /* One application goes one way. */
+        /* One application goes one way. With 0.5.0's aliases: an overlap the new ones make is the dialog's to refuse
+         * at a save, and a session's to settle, forced winning (12.11). */
         for (guint k = 0; k < lists->len - 1; k++) {
             const PnvUserList *other = lists->pdata[k];
             if (other->direct != list->direct)
                 for (char **a = list->apps; *a; a++)
                     for (char **b = other->apps; *b; b++)
-                        if (pnv_app_same(*a, *b))
+                        if (list->direct ? pnv_app_same(*b, *a, 5) : pnv_app_same(*a, *b, 5))
                             return refuse(verdict, PNV_USER_LISTS_APP_BOTH, i);
         }
     }

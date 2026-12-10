@@ -13,6 +13,11 @@ systemctl stop apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-dai
 getent passwd plasma-nm-vpn >/dev/null || useradd --system --no-create-home --shell /usr/sbin/nologin plasma-nm-vpn
 # The ordinary user of the subscription cases (9.18-9.20), as in the local VM.
 getent passwd pnv >/dev/null || useradd --create-home --shell /bin/bash pnv
+# The applications' cases (10.19, 11.9, 12.11) need pnv's manager and its app.slice, as a desktop session has them:
+# lingering starts the manager, a unit kept in app.slice makes the slice. Without them those cases skip.
+loginctl enable-linger pnv
+for _ in $(seq 30); do systemctl -q is-active "user@$(id -u pnv).service" && break; sleep 1; done
+systemd-run --user -M pnv@ --quiet --slice=app.slice --unit=pnv-app-slice sleep infinity
 install -d -o root -g plasma-nm-vpn -m 1770 /run/amneziawg
 install -D -m 0755 -t /opt/pnv-proto/bin "$cores"/bin/*
 if [ -n "${2:-}" ]; then

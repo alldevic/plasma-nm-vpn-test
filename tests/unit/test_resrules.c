@@ -154,14 +154,79 @@ static void test_apps(void)
     g_assert_cmpstr(esr, ==, "firefox\\x2desr");
     for (gsize i = 0; i < G_N_ELEMENTS(cases); i++)
         g_assert_true(pnv_app_unit_matches(cases[i].unit, strlen(cases[i].unit), cases[i].escaped) == cases[i].match);
-    /* Aliases (11.11): Chromium's own scope; none for others. */
+    /* Aliases (11.11): Chromium's own scope; none for others. A shared name only forces (0.5.1, 12.11). */
     {
-        const char *const *a = pnv_app_aliases("chromium");
+        const char *const *a = pnv_app_aliases("chromium", FALSE, PNV_SCHEMA_VERSION);
         g_autofree char *alias = pnv_app_escape(a[0]);
         g_assert_cmpstr(a[0], ==, "org.chromium.Chromium");
         g_assert_null(a[1]);
         g_assert_true(pnv_app_unit_matches("app-org.chromium.Chromium-495498.scope", 38, alias));
-        g_assert_null(pnv_app_aliases("firefox-esr")[0]);
+        g_assert_null(pnv_app_aliases("firefox-esr", FALSE, PNV_SCHEMA_VERSION)[0]);
+        g_assert_null(pnv_app_aliases("chromium", TRUE, PNV_SCHEMA_VERSION)[0]);
+        g_assert_null(pnv_app_aliases("opera", TRUE, PNV_SCHEMA_VERSION)[0]);
+        g_assert_cmpstr(pnv_app_aliases("opera", FALSE, 6)[0], ==, "org.chromium.Chromium");
+        g_assert_null(pnv_app_aliases("opera", FALSE, 5)[0]);
+        g_assert_cmpstr(pnv_app_aliases("google-chrome", TRUE, 6)[0], ==, "com.google.Chrome");
+        g_assert_cmpstr(pnv_app_aliases("signal-desktop", FALSE, 6)[0], ==, "signal");
+        g_assert_null(pnv_app_aliases("signal-desktop", TRUE, 6)[0]);
+        g_assert_true(pnv_app_shared("org.chromium.Chromium"));
+        g_assert_true(pnv_app_shared("signal"));
+        g_assert_false(pnv_app_shared("com.google.Chrome"));
+    }
+    /* No direct expansion takes a shared name; one unit, one way (12.11). */
+    {
+        static const char *const ids[] = {"chromium", "opera", "signal-desktop", "google-chrome", "vivaldi-stable",
+                                          "brave-browser", "microsoft-edge", "org.chromium.Chromium", NULL};
+        for (const char *const *a = ids; *a; a++) {
+            for (const char *const *x = pnv_app_aliases(*a, TRUE, PNV_SCHEMA_VERSION); *x; x++)
+                g_assert_false(pnv_app_shared(*x));
+            for (const char *const *b = ids; *b; b++)
+                g_assert_true(pnv_app_same(*a, *b, PNV_SCHEMA_VERSION) ==
+                              (g_str_equal(*a, *b) || (g_str_equal(*b, "org.chromium.Chromium") &&
+                                                       (g_str_equal(*a, "chromium") || g_str_equal(*a, "opera")))));
+        }
+        g_assert_false(pnv_app_same("opera", "org.chromium.Chromium", 5));
+        g_assert_true(pnv_app_same("chromium", "org.chromium.Chromium", 5));
+        g_assert_true(pnv_app_same("com.google.Chrome", "google-chrome", 6));
+    }
+    /* Telegram is started through the session bus: not followed (12.6). */
+    g_assert_false(pnv_app_followed("org.telegram.desktop"));
+    g_assert_false(pnv_app_followed("org.telegram.desktop._3e485da34fc040f9218e3891ecde1e6c"));
+    g_assert_true(pnv_app_followed("org.telegram.desktopx"));
+    g_assert_true(pnv_app_followed("signal-desktop"));
+}
+
+/* A scope's pid (12.11): app-<name>-<pid>.scope, not Flatpak's random instance. */
+static void test_scope_pid(void)
+{
+    static const struct {
+        const char *name;
+        pid_t pid; /* 0: none */
+    } cases[] = {
+        {"app-org.chromium.Chromium-495498.scope", 495498},
+        {"app-signal-1.scope", 1},
+        {"app-element\\x2ddesktop-256109.scope", 256109},
+        {"app-x-2147483647.scope", 2147483647},
+        {"app-x-2147483648.scope", 0},
+        {"app-x-99999999999.scope", 0},
+        {"app-x-0.scope", 0},
+        {"app-x-012.scope", 0},
+        {"app--12.scope", 0},
+        {"app-12.scope", 0},
+        {"app-x-.scope", 0},
+        {"app-x-12.service", 0},
+        {"app-x-12a.scope", 0},
+        {"app-flatpak-org.chromium.Chromium-2156412441.scope", 0},
+        {"app-x@12.scope", 0},
+        {"session-12.scope", 0},
+    };
+
+    for (gsize i = 0; i < G_N_ELEMENTS(cases); i++) {
+        pid_t pid = 0;
+        gboolean found = pnv_scope_pid(cases[i].name, strlen(cases[i].name), &pid);
+        g_assert_true(found == (cases[i].pid != 0));
+        if (found)
+            g_assert_cmpint(pid, ==, cases[i].pid);
     }
 }
 
@@ -173,5 +238,6 @@ int main(int argc, char **argv)
     g_test_add_func("/resrules/decide", test_decide);
     g_test_add_func("/resrules/doh", test_doh);
     g_test_add_func("/resrules/apps", test_apps);
+    g_test_add_func("/resrules/scope-pid", test_scope_pid);
     return g_test_run();
 }
