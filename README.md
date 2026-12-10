@@ -327,8 +327,11 @@ reconnect. Start the application from Plasma's menu, after quitting it if it was
 **A messenger through the VPN in “Only blocked sites”.** As for one application around the VPN, but in a list that
 goes **Through the VPN**: check the messenger there, save, let the editor update the connections, check the list under
 **Your lists**, save and reconnect, then start the messenger from Plasma's menu. Every connection it makes then goes
-through the VPN, even where “Only blocked sites” would send it directly. To check: in a browser in the same list, a
-Russian IP-echo site shows the VPN server's address.
+through the VPN, even where “Only blocked sites” would send it directly. **Not followed in 0.5.x**, so they follow the
+mode: Telegram (Debian's, telegram.org's and Flathub's: Plasma starts it through D-Bus, where its traffic cannot be told
+apart), Signal (it moves into a unit of another name), Opera (it moves into Chromium's). For those, use “All traffic
+through the VPN”. A browser in the same list checks only the list, not the messenger: `cat /proc/<pid>/cgroup` for the
+messenger's process must show a unit named after it (`app-…`), not `dbus.service`.
 
 **My messenger has no internet.** Applications through the VPN go nowhere while the connection is not up: connect it.
 After a failure with the kill switch on they stay blocked until you connect again or press **Clear** in the
