@@ -721,7 +721,17 @@ static gboolean apply(const Field *f, const char *key, const char *value, const 
         return pnv_parse_name_list(key, value, f->max, at, p);
     case T_APP_LIST:
         g_clear_pointer((GPtrArray **)at, g_ptr_array_unref);
-        return pnv_parse_app_list(key, value, f->max, at, p);
+        if (!pnv_parse_app_list(key, value, f->max, at, p))
+            return FALSE;
+        /* A Flatpak entry from schema 6 (12.12). */
+        for (guint i = 0; profile->schema < 6 && i < (*(GPtrArray **)at)->len; i++)
+            if (g_str_has_prefix((*(GPtrArray **)at)->pdata[i], PNV_FLATPAK)) {
+                fail(p, PNV_E_BAD_APP, key, NULL, 0, 0);
+                if (p)
+                    p->position = i;
+                return FALSE;
+            }
+        return TRUE;
     case T_SUBNET_LIST:
         g_clear_pointer((GArray **)at, g_array_unref);
         g_clear_pointer((GArray **)at6, g_array_unref);
@@ -1044,6 +1054,8 @@ guint pnv_app_since(const char *desktop_id)
 
 gboolean pnv_app_followed(const char *desktop_id)
 {
+    if (g_str_has_prefix(desktop_id, PNV_FLATPAK))
+        desktop_id += strlen(PNV_FLATPAK);
     for (const char *const *u = unfollowed; *u; u++)
         if (g_str_equal(desktop_id, *u) ||
             (g_str_has_prefix(desktop_id, *u) && g_str_has_prefix(desktop_id + strlen(*u), "._")))
@@ -1218,10 +1230,14 @@ guint pnv_profile_schema_needed(const char *service, GHashTable *data)
             needed = MAX(needed, 2);
         if (f->type == T_CHOICE && f->later && g_strv_contains(f->later, value))
             needed = MAX(needed, f->later_since);
-        if (g_str_equal(key, "proxied-apps")) {
+        if (f->type == T_APP_LIST) {
             g_auto(GStrv) ids = g_strsplit(value, ",", -1);
-            for (char **id = ids; *id; id++)
-                needed = MAX(needed, pnv_app_since(g_strstrip(*id)));
+            for (char **id = ids; *id; id++) {
+                if (g_str_has_prefix(g_strstrip(*id), PNV_FLATPAK))
+                    needed = MAX(needed, 6);
+                else if (g_str_equal(key, "proxied-apps"))
+                    needed = MAX(needed, pnv_app_since(*id));
+            }
         }
     }
     return needed;

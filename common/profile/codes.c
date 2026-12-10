@@ -78,7 +78,7 @@ static const struct {
     [PNV_E_SUB_ENCRYPTED] = {"sub-encrypted", "the subscription is encrypted (age), which this version cannot read"},
     [PNV_E_SUB_HAPP] = {"sub-happ", "the subscription has only Happ's own encrypted links"},
     [PNV_E_NOT_FOR_SECURITY] = {"not-for-security", "%K is not used with the security of this profile"},
-    [PNV_E_BAD_APP] = {"bad-app", "%K: entry %P is not an application's desktop id"},
+    [PNV_E_BAD_APP] = {"bad-app", "%K: entry %P is not an application's desktop id or a Flatpak id"},
     [PNV_E_IMPORT_INSECURE] = {"import-insecure", "%K: the server's certificate would not be checked, which xray no longer allows"},
     [PNV_E_APP_BOTH] = {"app-both", "%K: %D is also in direct-apps"},
     [PNV_W_ROUTING_NOT_IMPORTED] = {"routing-not-imported", "the config's routing rules are not imported: the "

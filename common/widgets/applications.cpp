@@ -31,10 +31,12 @@ bool PnvApplications::parse(const QByteArray &text, const QString &id, PnvApplic
         || entry.value(QStringLiteral("NoDisplay")) == QLatin1String("true")
         || entry.value(QStringLiteral("Hidden")) == QLatin1String("true") || entry.value(QStringLiteral("Name")).isEmpty())
         return false;
-    // The id goes into direct-apps: only what the key takes.
-    if (!pnv_check_field(PNV_SERVICE_HYSTERIA2, "direct-apps", id.toUtf8().constData(), nullptr, nullptr))
+    // A Flatpak application by its app id, however many desktop files it exports (12.12); the id goes into
+    // direct-apps: only what the key takes.
+    app->flatpak = entry.contains(QStringLiteral("X-Flatpak"));
+    app->id = app->flatpak ? QLatin1String(PNV_FLATPAK) + entry.value(QStringLiteral("X-Flatpak")) : id;
+    if (!pnv_check_field(PNV_SERVICE_HYSTERIA2, "direct-apps", app->id.toUtf8().constData(), nullptr, nullptr))
         return false;
-    app->id = id;
     app->name = entry.value(QStringLiteral("Name"));
     for (const QString &l : languages)
         if (!entry.value(QStringLiteral("Name[%1]").arg(l)).isEmpty()) {
@@ -43,14 +45,22 @@ bool PnvApplications::parse(const QByteArray &text, const QString &id, PnvApplic
         }
     app->icon = entry.value(QStringLiteral("Icon"));
     app->browser = entry.value(QStringLiteral("Categories")).split(QLatin1Char(';')).contains(QLatin1String("WebBrowser"));
-    app->flatpak = entry.contains(QStringLiteral("X-Flatpak"));
     return true;
 }
 
 QList<PnvApplication> PnvApplications::installed(const QStringList &dirs)
 {
-    const QStringList roots = dirs.isEmpty() ? QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation) : dirs;
-    QHash<QString, bool> seen;
+    QStringList roots = dirs;
+    if (roots.isEmpty()) {
+        roots = QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
+        // Flatpak's exports, user and system, where the session's XDG_DATA_DIRS lacks them (12.12).
+        for (const QString &exports : {QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+                                           + QStringLiteral("/flatpak/exports/share/applications"),
+                                       QStringLiteral("/var/lib/flatpak/exports/share/applications")})
+            if (!roots.contains(exports))
+                roots << exports;
+    }
+    QHash<QString, bool> seen, apps;
     QList<PnvApplication> out;
 
     for (const QString &root : roots) {
@@ -66,8 +76,11 @@ QList<PnvApplication> PnvApplications::installed(const QStringList &dirs)
             seen.insert(id, true);
             QFile file(path);
             PnvApplication app;
-            if (file.size() < 1024 * 1024 && file.open(QIODevice::ReadOnly) && parse(file.readAll(), id, &app))
+            if (file.size() < 1024 * 1024 && file.open(QIODevice::ReadOnly) && parse(file.readAll(), id, &app)
+                && !apps.contains(app.id)) {
+                apps.insert(app.id, true);
                 out.append(app);
+            }
         }
     }
     QCollator collator;

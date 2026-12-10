@@ -11,11 +11,11 @@
 #include "pnv_widgets_export.h"
 
 struct PNV_WIDGETS_EXPORT PnvApplication {
-    QString id;   // the desktop id: the file's path below its directory, '/' as '-', without ".desktop"
+    QString id;   // the desktop id: its path below its directory, '/' as '-', no ".desktop"; or flatpak:<app id>
     QString name; // in the user's language where the file has it
     QString icon;
     bool browser = false; // Categories has WebBrowser
-    bool flatpak = false; // X-Flatpak: it runs in a unit no list can match (11.20)
+    bool flatpak = false; // X-Flatpak: followed by its sandbox's scopes (12.12)
 };
 
 namespace PnvApplications

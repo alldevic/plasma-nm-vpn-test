@@ -196,6 +196,32 @@ static void test_apps(void)
     g_assert_true(pnv_app_followed("signal-desktop"));
 }
 
+/* Flatpak's scopes (12.12): the exact id, a dash, digits only. */
+static void test_flatpak(void)
+{
+    static const struct {
+        const char *unit, *id;
+        gboolean match;
+    } cases[] = {
+        {"app-flatpak-org.chromium.Chromium-3580293683.scope", "org.chromium.Chromium", TRUE},
+        {"app-flatpak-org.x.Tool-007.scope", "org.x.Tool", TRUE},
+        {"app-flatpak-org.x.Tool-3-77.scope", "org.x.Tool", FALSE},
+        {"app-flatpak-org.x.Tool-3-77.scope", "org.x.Tool-3", TRUE},
+        {"app-flatpak-org.x.Tool-.scope", "org.x.Tool", FALSE},
+        {"app-flatpak-org.x.Tool.scope", "org.x.Tool", FALSE},
+        {"app-flatpak-org.x.Toolbox-12.scope", "org.x.Tool", FALSE},
+        {"app-flatpak-org.x.Tool-12.service", "org.x.Tool", FALSE},
+        {"app-flatpak-org.x.Tool@12.service", "org.x.Tool", FALSE},
+        {"app-org.x.Tool-12.scope", "org.x.Tool", FALSE},
+        {"app-flatpak-org.x.Tool-12a.scope", "org.x.Tool", FALSE},
+    };
+
+    for (gsize i = 0; i < G_N_ELEMENTS(cases); i++)
+        g_assert_true(pnv_flatpak_unit_matches(cases[i].unit, strlen(cases[i].unit), cases[i].id) == cases[i].match);
+    g_assert_false(pnv_app_followed("flatpak:org.telegram.desktop"));
+    g_assert_true(pnv_app_followed("flatpak:im.riot.Riot"));
+}
+
 /* A scope's pid (12.11): app-<name>-<pid>.scope, not Flatpak's random instance. */
 static void test_scope_pid(void)
 {
@@ -239,5 +265,6 @@ int main(int argc, char **argv)
     g_test_add_func("/resrules/doh", test_doh);
     g_test_add_func("/resrules/apps", test_apps);
     g_test_add_func("/resrules/scope-pid", test_scope_pid);
+    g_test_add_func("/resrules/flatpak", test_flatpak);
     return g_test_run();
 }

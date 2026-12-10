@@ -761,6 +761,13 @@ static void test_routing(void)
     /* Applications forced through the tunnel (11.9): schema 5, never one that also goes directly. */
     g_hash_table_insert(awg, "proxied-apps", "org.mozilla.firefox");
     g_assert_cmpuint(pnv_profile_schema_needed(PNV_SERVICE_AMNEZIAWG, awg), ==, 5);
+    /* A Flatpak entry, direct or forced: schema 6 (12.12). */
+    g_hash_table_insert(awg, "proxied-apps", "flatpak:im.riot.Riot");
+    g_assert_cmpuint(pnv_profile_schema_needed(PNV_SERVICE_AMNEZIAWG, awg), ==, 6);
+    g_hash_table_insert(awg, "proxied-apps", "org.mozilla.firefox");
+    g_hash_table_insert(awg, "direct-apps", "org.kde.dolphin, flatpak:org.chromium.Chromium");
+    g_assert_cmpuint(pnv_profile_schema_needed(PNV_SERVICE_AMNEZIAWG, awg), ==, 6);
+    g_hash_table_remove(awg, "direct-apps");
     /* A forced entry only 0.6.0 follows (by the move or a new alias): schema 6 (12.10). */
     g_hash_table_insert(awg, "proxied-apps", "org.mozilla.firefox, opera");
     g_assert_cmpuint(pnv_profile_schema_needed(PNV_SERVICE_AMNEZIAWG, awg), ==, 6);
@@ -806,6 +813,28 @@ static void test_routing(void)
             data[2] = "schema=5";
             data[4] = "proxied-apps=org.mozilla.firefox";
         }
+        /* A Flatpak entry from schema 6 only (12.12). */
+        {
+            g_auto(PnvProblem) q7 = {0}, q8 = {0};
+            data[3] = "direct-apps=org.kde.dolphin, flatpak:org.chromium.Chromium";
+            g_autoptr(PnvProfile) at5 = parse(data, secrets, &q7);
+            g_assert_null(at5);
+            g_assert_cmpint(q7.code, ==, PNV_E_BAD_APP);
+            g_assert_cmpint(q7.position, ==, 1);
+            data[2] = "schema=6";
+            g_autoptr(PnvProfile) at6 = parse(data, secrets, &q8);
+            g_assert_nonnull(at6);
+            g_assert_cmpstr(at6->direct_apps->pdata[1], ==, "flatpak:org.chromium.Chromium");
+        }
+        /* Flatpak's grammar: three elements or more, none starting with a digit, '-' in the last one only. */
+        g_assert_true(pnv_flatpak_id_valid("org.chromium.Chromium"));
+        g_assert_true(pnv_flatpak_id_valid("org.foo.my-app"));
+        g_assert_true(pnv_flatpak_id_valid("org._1x.App2"));
+        for (const char *const *bad = (const char *const[]){"org.x", "org.my-foo.app", "org.foo.1app", "org..x.y",
+                                                             ".org.x.y", "org.x.y.", "org.x.y z", "", "org.x.y/z",
+                                                             NULL};
+             *bad; bad++)
+            g_assert_false(pnv_flatpak_id_valid(*bad));
         data[2] = "schema=4";
         data[3] = "direct-apps=org.kde.dolphin";
         g_autoptr(PnvProfile) old = parse(data, secrets, &q3);
@@ -917,7 +946,17 @@ static void test_user_lists(void)
     g_assert_cmpint(user_lists_error("{\"version\": \"1\", \"lists\": []}", NULL), ==, PNV_USER_LISTS_NOT_LISTS);
     g_assert_cmpint(user_lists_error("{\"version\": 1, \"lists\": [], \"more\": 1}", NULL), ==,
                     PNV_USER_LISTS_NOT_LISTS);
-    g_assert_cmpint(user_lists_error("{\"version\": 4, \"lists\": []}", NULL), ==, PNV_USER_LISTS_NEWER);
+    g_assert_cmpint(user_lists_error("{\"version\": 5, \"lists\": []}", NULL), ==, PNV_USER_LISTS_NEWER);
+    /* Version 4 (12.12): a Flatpak entry, by Flatpak's grammar. */
+    g_assert_cmpint(user_lists_error("{\"version\": 4, \"lists\": [{\"name\": \"a\", \"purpose\": \"proxied\", "
+                                     "\"apps\": [\"flatpak:im.riot.Riot\"]}]}", NULL),
+                    ==, PNV_USER_LISTS_OK);
+    g_assert_cmpint(user_lists_error("{\"version\": 3, \"lists\": [{\"name\": \"a\", \"purpose\": \"proxied\", "
+                                     "\"apps\": [\"flatpak:im.riot.Riot\"]}]}", NULL),
+                    ==, PNV_USER_LISTS_NOT_LISTS);
+    g_assert_cmpint(user_lists_error("{\"version\": 4, \"lists\": [{\"name\": \"a\", \"purpose\": \"direct\", "
+                                     "\"apps\": [\"flatpak:riot\"]}]}", NULL),
+                    ==, PNV_USER_LISTS_BAD_ENTRY);
     /* Version 3 (11.14): applications in a proxied list too, never one that another list sends the other way. */
     g_assert_cmpint(user_lists_error("{\"version\": 3, \"lists\": [{\"name\": \"a\", \"purpose\": \"proxied\", "
                                      "\"apps\": [\"org.telegram.desktop\"]}]}", NULL),

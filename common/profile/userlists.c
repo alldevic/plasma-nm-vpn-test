@@ -113,7 +113,7 @@ GPtrArray *pnv_user_lists_parse(const char *text, gsize length, PnvUserListsVerd
     g_autoptr(GPtrArray) lists = g_ptr_array_new_with_free_func(user_list_free);
     JsonObject *root;
     JsonNode *version, *array;
-    gboolean applications, forced;
+    gboolean applications, forced, flatpak;
 
     memset(verdict, 0, sizeof *verdict);
     if (length > PNV_USER_LISTS_MAX_SIZE)
@@ -133,6 +133,7 @@ GPtrArray *pnv_user_lists_parse(const char *text, gsize length, PnvUserListsVerd
         return refuse(verdict, PNV_USER_LISTS_NEWER, 0);
     applications = json_node_get_int(version) >= 2;
     forced = json_node_get_int(version) >= 3;
+    flatpak = json_node_get_int(version) >= 4;
     array = json_object_get_member(root, "lists");
     if (!only_members(root, root_keys) || !array || !JSON_NODE_HOLDS_ARRAY(array))
         return refuse(verdict, PNV_USER_LISTS_NOT_LISTS, 0);
@@ -164,6 +165,9 @@ GPtrArray *pnv_user_lists_parse(const char *text, gsize length, PnvUserListsVerd
         if (!list->domains || !list->subnets || !list->apps ||
             (list->apps[0] && (!applications || (!list->direct && !forced))))
             return refuse(verdict, PNV_USER_LISTS_NOT_LISTS, i);
+        for (char **a = list->apps; !flatpak && a && *a; a++)
+            if (g_str_has_prefix(*a, PNV_FLATPAK))
+                return refuse(verdict, PNV_USER_LISTS_NOT_LISTS, i);
         if (!valid_entries("direct-domains", list->domains, &verdict->problem) ||
             !valid_entries("direct-subnets", list->subnets, &verdict->problem) ||
             !valid_entries("direct-apps", list->apps, &verdict->problem))

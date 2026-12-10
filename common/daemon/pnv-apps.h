@@ -16,6 +16,10 @@ char *pnv_app_escape(const char *desktop_id);
 /* app-<escaped>@<instance>.service (KIO's, autostart's) or app-<escaped>-<digits>.scope. */
 gboolean pnv_app_unit_matches(const char *unit, gsize length, const char *escaped);
 
+/* app-flatpak-<app id>-<instance>.scope, the id as Flatpak writes it (unescaped), the instance digits only (12.12):
+ * a Flatpak application's scopes, its zypak sandboxes' too. */
+gboolean pnv_flatpak_unit_matches(const char *unit, gsize length, const char *app_id);
+
 /* A new scope's origin (12.11, origin.c). manager: the owner's user@<uid>.service as /proc/<pid>/cgroup names it;
  * followed: the units of the owner's app.slice that have a kind. Found: unit, the one the scope's process came from;
  * main, the process is the one the manager started for it; inside, the process is in the scope already, else

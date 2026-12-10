@@ -420,6 +420,9 @@ gboolean pnv_parse_subnet_list(const char *key, const char *value, guint max, GA
 gboolean pnv_parse_name_list(const char *key, const char *value, guint max, GPtrArray **out, PnvProblem *problem);
 /* Applications (10.19): desktop ids as their .desktop files are named, without the suffix: [A-Za-z0-9._-], 1–255
  * bytes, not starting with '.' or '-'. At most max, each once. */
+/* A Flatpak application in an applications list (12.12): flatpak:<app id>, schema 6. */
+#define PNV_FLATPAK "flatpak:"
+gboolean pnv_flatpak_id_valid(const char *id);
 gboolean pnv_parse_app_list(const char *key, const char *value, guint max, GPtrArray **out, PnvProblem *problem);
 /* Known DoH and DoT endpoints, by name and by address: always through the tunnel in every routing mode, so that a
  * browser's own resolver never goes direct (9.5; AmneziaWG from 10.27). NULL-terminated. */
@@ -526,8 +529,9 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC(PnvSubscription, pnv_subscription_free)
  * ids checked as direct-apps. An imported file is parsed strictly: at most
  * PNV_USER_LISTS_MAX_SIZE bytes, nested at most 4 deep before it is parsed at all, no other keys, names as the dialog
  * takes them, each once, and the entries of every list checked as direct-domains and direct-subnets are, so a public
- * suffix is never a name. A later version is refused as newer. */
-#define PNV_USER_LISTS_VERSION 3
+ * suffix is never a name. A later version is refused as newer. Version 3 (11.14) lets a proxied list hold "apps", version
+ * 4 (12.12) a Flatpak entry in them. */
+#define PNV_USER_LISTS_VERSION 4
 #define PNV_USER_LISTS_MAX_SIZE (4u << 20)
 #define PNV_USER_LISTS_MAX 256
 

@@ -50,8 +50,8 @@ QList<PnvRoutingList> PnvRoutingLists::load(QString *error)
         return lists;
     }
     const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-    // Version 2 holds applications (10.21), version 3 forced ones (11.14): an older release refuses the file rather
-    // than drop them on a save.
+    // Version 2 holds applications (10.21), version 3 forced ones (11.14), version 4 Flatpak's (12.12): an older
+    // release refuses the file rather than drop them on a save.
     const int version = doc.isObject() ? doc.object().value(QStringLiteral("version")).toInt() : 0;
     if (version < 1 || version > PNV_USER_LISTS_VERSION) {
         if (error)
@@ -84,6 +84,9 @@ QByteArray PnvRoutingLists::toJson(const QList<PnvRoutingList> &lists)
         if (!list.apps.isEmpty()) {
             o.insert(QStringLiteral("apps"), QJsonArray::fromStringList(list.apps));
             version = std::max(version, list.direct ? 2 : 3);
+            for (const QString &a : list.apps)
+                if (a.startsWith(QLatin1String(PNV_FLATPAK)))
+                    version = 4;
         }
         array.append(o);
     }

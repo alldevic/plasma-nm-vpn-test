@@ -195,7 +195,7 @@ private Q_SLOTS:
         QTest::newRow("deep") << QByteArray(R"({"version":1,"lists":[{"name":"a","purpose":"direct","domains":[[[]]]}]})")
                               << QStringLiteral("not an export");
         QTest::newRow("not-json") << QByteArray("{\"version\":1,") << QStringLiteral("not an export");
-        QTest::newRow("newer") << QByteArray(R"({"version":4,"lists":[]})") << QStringLiteral("newer version");
+        QTest::newRow("newer") << QByteArray(R"({"version":5,"lists":[]})") << QStringLiteral("newer version");
         QTest::newRow("large") << QByteArray(R"({"version":1,"lists":[]})") + QByteArray(PNV_USER_LISTS_MAX_SIZE, ' ')
                                << QStringLiteral("larger than 4 MiB");
         QTest::newRow("suffix") << QByteArray(R"({"version":1,"lists":[{"name":"a","purpose":"direct","domains":["co.uk"]}]})")
@@ -292,6 +292,10 @@ private Q_SLOTS:
         QVERIFY(PnvApplications::parse("[Desktop Entry]\nType=Application\nName=Telegram\nX-Flatpak=org.telegram.desktop\n",
                                        QStringLiteral("org.telegram.desktop"), &app));
         QVERIFY(app.flatpak);
+        // A Flatpak application by its app id (12.12); one Flatpak's grammar refuses is not offered.
+        QCOMPARE(app.id, QStringLiteral("flatpak:org.telegram.desktop"));
+        QVERIFY(!PnvApplications::parse("[Desktop Entry]\nType=Application\nName=X\nX-Flatpak=org.x\n", QStringLiteral("org.x"),
+                                        &app));
         QVERIFY(!PnvApplications::parse("[Desktop Entry]\nType=Application\nName=X\nNoDisplay=true\n", QStringLiteral("x"),
                                         &app));
         QVERIFY(!PnvApplications::parse("[Desktop Entry]\nType=Link\nName=X\n", QStringLiteral("x"), &app));
@@ -303,9 +307,16 @@ private Q_SLOTS:
         QVERIFY(f.open(QIODevice::WriteOnly));
         f.write("[Desktop Entry]\nType=Application\nName=Dolphin\nIcon=system-file-manager\n");
         f.close();
+        // Two desktop files of one Flatpak application: one entry.
+        for (const char *name : {"im.riot.Riot.desktop", "im.riot.Riot.UrlHandler.desktop"}) {
+            QFile e(apps.filePath(QString::fromLatin1(name)));
+            QVERIFY(e.open(QIODevice::WriteOnly));
+            e.write("[Desktop Entry]\nType=Application\nName=Element\nX-Flatpak=im.riot.Riot\n");
+        }
         const QList<PnvApplication> found = PnvApplications::installed({apps.path()});
-        QCOMPARE(found.size(), 1);
+        QCOMPARE(found.size(), 2);
         QCOMPARE(found[0].id, QStringLiteral("org-kde-dolphin"));
+        QCOMPARE(found[1].id, QStringLiteral("flatpak:im.riot.Riot"));
     }
 
     void thePickerKeepsWhatIsNotInstalled()

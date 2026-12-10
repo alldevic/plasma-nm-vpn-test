@@ -214,8 +214,8 @@ traffic through the VPN”; its DNS queries still go through the VPN. This works
 plasma-nm makes new connections for all users, so on the connection's **General** tab uncheck **All users may
 connect** (connections of a subscription are yours already); a connection for all users ignores the applications and
 says so. An application counts when Plasma starts it from its menu, a launcher or autostart (in its own unit,
-`app-<id>@….service` or `app-<id>-<pid>.scope`); a program started from a terminal, a Flatpak and a D-Bus-activated
-service follow the mode. A browser in such a list sends every site past the VPN, and the window warns about it. An
+`app-<id>@….service` or `app-<id>-<pid>.scope`), a Flatpak by its sandbox (from 0.6.0); a program started from a
+terminal and a D-Bus-activated service (Telegram, every build) follow the mode. A browser in such a list sends every site past the VPN, and the window warns about it. An
 application that is not installed any more stays in the list, marked so, until you uncheck it. This is a convenience,
 not a security boundary: any program of yours can name its unit as a listed application's, so it sends only your
 own traffic past the VPN, never another user's.
@@ -230,11 +230,16 @@ resources on this connection”, refuses to connect while it holds them, rather 
 connects, after a failure with the kill switch on, and whenever the connection cannot tell your applications apart
 (its details say so), your programs go through the VPN or nowhere; **your own Disconnect, or a failure without the
 kill switch, lets them go directly**. Only applications Plasma started count, as above: a program from a terminal, a
-D-Bus service and a Flatpak (which cannot be chosen) follow the mode, and with such a list any other program of yours
-that Plasma did not start in an application's own unit (a login over ssh, for example) goes through the VPN too.
-Chromium moves its window into a unit of its own name, which the list follows; other browsers built on Chromium may
-not be followed yet, so check them as described below. Nothing is forced before the first Connect after you log in.
+D-Bus service follow the mode, and with such a list any other program of yours that Plasma did not start in an
+application's own unit (a login over ssh, for example) goes through the VPN too. Browsers built on Chromium and
+Electron applications move into a unit of another name; from 0.6.0 the list follows the move. Nothing is forced before the first Connect after you log in.
 Some Russian banks and services refuse foreign addresses: keep them out of such a list.
+
+**Flatpak applications** (from 0.6.0) are offered in the lists marked “(Flatpak)” and followed by their sandbox. A
+Flatpak opens links in your own browser, which follows its own setting. One allowed to start programs outside its
+sandbox (`flatpak-spawn --host`; Flathub shows the permission as “talk to org.freedesktop.Flatpak”) can leave it: with
+such an application through the VPN, those programs go through the VPN too; in a direct list they follow the mode.
+Sending a Flatpak through the VPN does not contain it.
 
 To move your lists to another machine, use **Export…** and **Import…** in the same window. Import adds the file's
 lists to yours: a list of the same name gets the file's entries, and one that goes the other way is added under a new
@@ -357,8 +362,8 @@ and see the journal (Diagnostics).
 
 - The connection must be for you alone; otherwise its details say “Applications in your lists are ignored”.
 - The application must be started by Plasma (menu, launcher, autostart). `cat /proc/<pid>/cgroup` ends in
-  `app-<id>@….service` or `app-<id>-<number>.scope` for one that is; a program started from a terminal, a Flatpak and a
-  D-Bus-activated service follow the mode. A new window of an application that was already running usually joins
+  `app-<id>@….service`, `app-<id>-<number>.scope` or, for a Flatpak, `app-flatpak-<id>-<number>.scope` for one that
+  is; a program started from a terminal and a D-Bus-activated service follow the mode. A new window of an application that was already running usually joins
   that instance, wherever it was started: quit it and start it from the menu.
 - `<id>` is its menu entry's name without `.desktop`, which the list must hold: an entry the list shows as “(not
   installed)” no longer matches.
@@ -460,8 +465,6 @@ Deferred to later versions (the [plan](docs/plan.md)'s stage 12), and why:
 - **The AmneziaWG kernel module**: its known bugs are still open upstream, it measured no faster than amneziawg-go,
   and once installed any user can load it (docs/design.md).
 - **VLESS over TCP with TLS** (without Reality): no panel we tested offers it.
-- **Flatpak applications in your lists**: Flatpak starts them in units of its own, which cannot be told apart
-  reliably; the lists dialog shows them as not available.
 - **Applications through the VPN on a connection for all users**: it would decide for every user's programs; such a
   connection refuses the list.
 

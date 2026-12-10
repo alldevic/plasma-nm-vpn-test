@@ -37,6 +37,7 @@ typedef struct {
     const char *set;    /* the set's prefix */
     GPtrArray *escaped;
     GPtrArray *service; /* a direct entry of a shared name (12.11): its own unit only, never a scope */
+    GPtrArray *flatpak; /* app ids (12.12) */
     GHashTable *units;  /* name → inode (guint64) */
 } Kind;
 
@@ -90,6 +91,11 @@ static void unsure(PnvAppWatch *w, gboolean on)
         pnv_session_send_config(s);
 }
 
+static guint entries(const PnvAppWatch *w, guint k)
+{
+    return w->kinds[k].escaped->len + w->kinds[k].service->len + w->kinds[k].flatpak->len;
+}
+
 static guint followed(PnvAppWatch *w)
 {
     return g_hash_table_size(w->kinds[FORCED].units) + g_hash_table_size(w->kinds[DIRECT].units);
@@ -120,7 +126,14 @@ static guint by_name(PnvAppWatch *w, const char *name)
         for (guint i = 0; i < w->kinds[k].service->len; i++)
             if (g_str_has_suffix(name, ".service") && pnv_app_unit_matches(name, n, w->kinds[k].service->pdata[i]))
                 return k;
+        for (guint i = 0; i < w->kinds[k].flatpak->len; i++)
+            if (pnv_flatpak_unit_matches(name, n, w->kinds[k].flatpak->pdata[i]))
+                return k;
     }
+    /* flatpak-spawn --host's commands run in Flatpak's session helper (12.12): forced with a forced Flatpak entry,
+     * never direct. */
+    if (w->kinds[FORCED].flatpak->len && g_str_equal(name, "flatpak-session-helper.service"))
+        return FORCED;
     return KINDS;
 }
 
@@ -509,7 +522,7 @@ static gboolean open_slice(PnvAppWatch *w)
     }
 #endif
     pnv_message(w->session, "applications: following %u in the app.slice of uid %u",
-                w->kinds[FORCED].escaped->len + w->kinds[DIRECT].escaped->len, (guint)w->uid);
+                entries(w, FORCED) + entries(w, DIRECT), (guint)w->uid);
     return TRUE;
 }
 
@@ -523,6 +536,7 @@ void pnv_app_watch_free(PnvAppWatch *w)
         g_hash_table_unref(w->kinds[k].units);
         g_ptr_array_unref(w->kinds[k].escaped);
         g_ptr_array_unref(w->kinds[k].service);
+        g_ptr_array_unref(w->kinds[k].flatpak);
     }
     g_hash_table_unref(w->classified);
     g_hash_table_unref(w->moved);
@@ -533,7 +547,7 @@ void pnv_app_watch_free(PnvAppWatch *w)
 
 gboolean pnv_app_watch_direct(const PnvAppWatch *w)
 {
-    return w && w->kinds[DIRECT].escaped->len > 0;
+    return w && entries(w, DIRECT) > 0;
 }
 
 void pnv_apps_remove(const char *uuid)
@@ -623,8 +637,13 @@ void pnv_session_apps_start(PnvSession *s)
         w->kinds[k].units = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
         w->kinds[k].escaped = g_ptr_array_new_with_free_func(g_free);
         w->kinds[k].service = g_ptr_array_new_with_free_func(g_free);
+        w->kinds[k].flatpak = g_ptr_array_new_with_free_func(g_free);
         for (guint i = 0; lists[k] && i < lists[k]->len; i++) {
             const char *id = lists[k]->pdata[i];
+            if (g_str_has_prefix(id, PNV_FLATPAK)) {
+                g_ptr_array_add(w->kinds[k].flatpak, g_strdup(id + strlen(PNV_FLATPAK)));
+                continue;
+            }
             /* Other browsers move into Chromium's own scope name too (Opera, Brave, Edge, Yandex Browser): a direct
              * list never takes a shared name's scope (0.5.1, 12.11). */
             g_ptr_array_add(k == DIRECT && pnv_app_shared(id) ? w->kinds[k].service : w->kinds[k].escaped,

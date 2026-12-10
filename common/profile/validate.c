@@ -503,6 +503,28 @@ gboolean pnv_parse_domain_list(const char *key, const char *value, guint max, GP
     return TRUE;
 }
 
+/* Flatpak's grammar for an application id (flatpak_is_valid_name): at most 255 bytes, three or more elements of
+ * [A-Za-z_][A-Za-z0-9_]*, '-' allowed in the last one only. */
+gboolean pnv_flatpak_id_valid(const char *id)
+{
+    const char *last = strrchr(id, '.');
+    guint dots = 0;
+
+    if (!*id || strlen(id) > 255 || !last)
+        return FALSE;
+    for (const char *c = id; *c; c++) {
+        gboolean first = c == id || c[-1] == '.', dash = c > last;
+        if (*c == '.') {
+            if (first || !c[1])
+                return FALSE;
+            dots++;
+        } else if (!(g_ascii_isalpha(*c) || *c == '_' || (dash && *c == '-') || (!first && g_ascii_isdigit(*c)))) {
+            return FALSE;
+        }
+    }
+    return dots >= 2;
+}
+
 gboolean pnv_parse_app_list(const char *key, const char *value, guint max, GPtrArray **out, PnvProblem *p)
 {
     g_auto(GStrv) items = split_list(value);
@@ -512,9 +534,13 @@ gboolean pnv_parse_app_list(const char *key, const char *value, guint max, GPtrA
         return FALSE;
     for (guint i = 0; items[i]; i++) {
         gsize n = strlen(items[i]);
-        if (!n || n > 255 || items[i][0] == '.' || items[i][0] == '-' ||
-            strspn(items[i], "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") != n)
+        if (g_str_has_prefix(items[i], PNV_FLATPAK)) {
+            if (!pnv_flatpak_id_valid(items[i] + strlen(PNV_FLATPAK)))
+                return fail(p, PNV_E_BAD_APP, key, i, 0, 0);
+        } else if (!n || n > 255 || items[i][0] == '.' || items[i][0] == '-' ||
+                   strspn(items[i], "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") != n) {
             return fail(p, PNV_E_BAD_APP, key, i, 0, 0);
+        }
         if (!g_ptr_array_find_with_equal_func(list, items[i], g_str_equal, NULL))
             g_ptr_array_add(list, g_strdup(items[i]));
     }

@@ -108,8 +108,9 @@ PnvRoutingListsDialog::PnvRoutingListsDialog(QWidget *parent)
                                                "list that goes through the VPN, an application goes only through it "
                                                "while the connection routes by a mode, and nowhere else while it "
                                                "connects or after it fails with the kill switch; your own disconnect, "
-                                               "or a failure without the kill switch, lets it go directly. Flatpak "
-                                               "applications cannot be sent through the VPN."),
+                                               "or a failure without the kill switch, lets it go directly. A Flatpak "
+                                               "application is followed by its sandbox, which it can leave if it may "
+                                               "start programs outside it."),
                                 this);
     appsNote->setWordWrap(true);
     form->addRow(appsNote);
@@ -464,20 +465,15 @@ void PnvRoutingListsDialog::fillApps(const PnvRoutingList &list)
         item->setToolTip(a.id);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(list.apps.contains(a.id) ? Qt::Checked : Qt::Unchecked);
-        // Flatpak starts its applications in units of its own, which no list matches: offered, never checked (11.20).
-        if (a.flatpak) {
-            item->setText(i18nc("@item an application in a list", "%1 (Flatpak, cannot be chosen)", a.name));
-            item->setToolTip(i18nc("@info:tooltip", "Flatpak runs this application in a sandbox of its own, which "
-                                                    "plasma-nm-vpn cannot tell apart: it follows the mode."));
-            if (!list.apps.contains(a.id))
-                item->setFlags(item->flags() & ~(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled));
-        } else if (!pnv_app_followed(a.id.toUtf8().constData())) {
-            // Started through the session bus, in its unit with every other activated service (12.6).
+        // Started through the session bus, in its unit with every other activated service (12.6).
+        if (!pnv_app_followed(a.id.toUtf8().constData())) {
             item->setText(i18nc("@item an application in a list", "%1 (cannot be followed)", a.name));
             item->setToolTip(i18nc("@info:tooltip", "Plasma starts this application through the session bus, where "
                                                     "plasma-nm-vpn cannot tell it apart: it follows the mode."));
             if (!list.apps.contains(a.id))
                 item->setFlags(item->flags() & ~(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled));
+        } else if (a.flatpak) {
+            item->setText(i18nc("@item an application in a list", "%1 (Flatpak)", a.name));
         }
         shown << a.id;
     }

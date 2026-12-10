@@ -121,7 +121,8 @@ def run_in(cgroup, url):
 
 def owned(name, protocol, six=False, **fields):
     fields.setdefault("direct_apps", "pnv-probe")
-    uuid = (make6 if six else make)(protocol, name, kill_switch="no", schema="4", **fields)
+    fields.setdefault("schema", "4")
+    uuid = (make6 if six else make)(protocol, name, kill_switch="no", **fields)
     subprocess.run(["nmcli", "connection", "modify", name, "connection.permissions", f"user:{USER}"], check=True)
     return uuid
 

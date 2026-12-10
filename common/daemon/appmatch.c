@@ -34,3 +34,16 @@ gboolean pnv_app_unit_matches(const char *unit, gsize length, const char *escape
     }
     return FALSE;
 }
+
+gboolean pnv_flatpak_unit_matches(const char *unit, gsize length, const char *app_id)
+{
+    gsize n = strlen(app_id), at = 12 + n;
+
+    if (length <= at + 1 + 6 || memcmp(unit, "app-flatpak-", 12) != 0 || memcmp(unit + 12, app_id, n) != 0 ||
+        unit[at] != '-' || memcmp(unit + length - 6, ".scope", 6) != 0)
+        return FALSE;
+    for (gsize i = at + 1; i < length - 6; i++)
+        if (!g_ascii_isdigit(unit[i]))
+            return FALSE;
+    return TRUE;
+}
