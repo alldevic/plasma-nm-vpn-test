@@ -283,6 +283,11 @@ void pnvMerge(PnvSubscriptionState &s, PnvConnections &nm, bool first)
         }
 }
 
+QString pnvAutoMarker(const PnvSubscriptionState &s)
+{
+    return QStringLiteral(PNV_AUTO_MARKER) + s.id;
+}
+
 bool pnvAutoWrite(PnvSubscriptionState &s, PnvConnections &nm, const QString &identity, const QJsonObject &server,
                   const QString &label)
 {
@@ -333,17 +338,17 @@ bool pnvAutoWrite(PnvSubscriptionState &s, PnvConnections &nm, const QString &id
         qWarning("the automatic connection's new set is refused: %s", qPrintable(error));
         return false;
     }
-    if (found && data == found->data && stored == found->secrets) {
+    if (found && data == found->data && stored == found->secrets && found->userName == pnvAutoMarker(s)) {
         s.autoIdentity = identity;
         return true;
     }
     if (found) {
-        if (!nm.update(s.autoUuid, found->name, data, stored, &error)) {
+        if (!nm.update(s.autoUuid, found->name, data, stored, &error, pnvAutoMarker(s))) {
             qWarning("cannot rewrite the automatic connection: %s", qPrintable(error));
             return false;
         }
     } else {
-        const QString uuid = nm.create(service, label, data, stored, &error);
+        const QString uuid = nm.create(service, label, data, stored, &error, pnvAutoMarker(s));
         if (uuid.isEmpty()) {
             qWarning("cannot create the automatic connection: %s", qPrintable(error));
             return false;

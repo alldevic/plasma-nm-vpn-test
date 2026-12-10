@@ -52,6 +52,7 @@ std::optional<PnvConnections::Connection> PnvNmConnections::find(const QString &
     const auto vpn = settings->setting(NetworkManager::Setting::Vpn).staticCast<NetworkManager::VpnSetting>();
     out.name = settings->id();
     out.data = vpn ? vpn->data() : NMStringMap();
+    out.userName = vpn ? vpn->username() : QString();
     QDBusPendingReply<NMVariantMapMap> secrets = c->secrets(QStringLiteral("vpn"));
     secrets.waitForFinished();
     if (secrets.isValid())
@@ -62,7 +63,7 @@ std::optional<PnvConnections::Connection> PnvNmConnections::find(const QString &
 }
 
 QString PnvNmConnections::create(const QString &service, const QString &name, const NMStringMap &data,
-                                 const NMStringMap &secrets, QString *error)
+                                 const NMStringMap &secrets, QString *error, const QString &userName)
 {
     NetworkManager::ConnectionSettings::Ptr settings(new NetworkManager::ConnectionSettings(NetworkManager::ConnectionSettings::Vpn));
     const QString uuid = NetworkManager::ConnectionSettings::createNewUuid(), owner = user();
@@ -73,6 +74,8 @@ QString PnvNmConnections::create(const QString &service, const QString &name, co
     auto vpn = settings->setting(NetworkManager::Setting::Vpn).staticCast<NetworkManager::VpnSetting>();
     vpn->setServiceType(service);
     vpn->setData(data);
+    if (!userName.isEmpty())
+        vpn->setUsername(userName);
     vpn->setInitialized(true);
     QDBusPendingReply<QDBusObjectPath> reply = NetworkManager::addConnection(withSecrets(settings, secrets));
     reply.waitForFinished();
@@ -94,14 +97,17 @@ QString PnvNmConnections::create(const QString &service, const QString &name, co
 }
 
 bool PnvNmConnections::update(const QString &uuid, const QString &name, const NMStringMap &data,
-                              const NMStringMap &secrets, QString *error)
+                              const NMStringMap &secrets, QString *error, const QString &userName)
 {
     const NetworkManager::Connection::Ptr c = connection(uuid);
     if (!c)
         return false;
     auto settings = c->settings();
     settings->setId(name);
-    settings->setting(NetworkManager::Setting::Vpn).staticCast<NetworkManager::VpnSetting>()->setData(data);
+    const auto vpn = settings->setting(NetworkManager::Setting::Vpn).staticCast<NetworkManager::VpnSetting>();
+    vpn->setData(data);
+    if (!userName.isEmpty())
+        vpn->setUsername(userName);
     QDBusPendingReply<> reply = c->update(withSecrets(settings, secrets));
     reply.waitForFinished();
     if (reply.isError() && error)

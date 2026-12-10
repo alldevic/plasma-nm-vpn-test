@@ -21,14 +21,16 @@ public:
         QString name;
         NMStringMap data, secrets;
         bool active = false;
+        QString userName; // the VPN setting's user-name: "(auto)"'s marker (12.14)
     };
     virtual ~PnvConnections() = default;
     virtual std::optional<Connection> find(const QString &uuid) = 0;
     // A new user-owned connection, autoconnect off; its UUID, empty on failure (error says why).
+    // userName: the VPN setting's user-name, written when not empty.
     virtual QString create(const QString &service, const QString &name, const NMStringMap &data, const NMStringMap &secrets,
-                           QString *error) = 0;
+                           QString *error, const QString &userName = QString()) = 0;
     virtual bool update(const QString &uuid, const QString &name, const NMStringMap &data, const NMStringMap &secrets,
-                        QString *error) = 0;
+                        QString *error, const QString &userName = QString()) = 0;
     virtual void remove(const QString &uuid) = 0;
 };
 
@@ -46,6 +48,8 @@ void pnvMerge(PnvSubscriptionState &s, PnvConnections &nm, bool first);
 // with a label. False: not written.
 bool pnvAutoWrite(PnvSubscriptionState &s, PnvConnections &nm, const QString &identity, const QJsonObject &server,
                   const QString &label);
+// "(auto)"'s marker in its VPN setting's user-name (12.14): display only, for the editor, never matched on.
+QString pnvAutoMarker(const PnvSubscriptionState &s);
 // A kill switch block stands for the profile (guard-status names it).
 bool pnvBlocked(const QString &uuid, const QString &status = QStringLiteral("/run/plasma-nm-vpn/guard-status"));
 // The subscription's defaults as vpn.data keys (the mode, the user's lists expanded, the protection keys, DNS).

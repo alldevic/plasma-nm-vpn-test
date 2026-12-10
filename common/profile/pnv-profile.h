@@ -420,6 +420,8 @@ gboolean pnv_parse_subnet_list(const char *key, const char *value, guint max, GA
 gboolean pnv_parse_name_list(const char *key, const char *value, guint max, GPtrArray **out, PnvProblem *problem);
 /* Applications (10.19): desktop ids as their .desktop files are named, without the suffix: [A-Za-z0-9._-], 1–255
  * bytes, not starting with '.' or '-'. At most max, each once. */
+/* "(auto)"'s marker in its VPN setting's user-name, then the subscription's id (12.14): display only. */
+#define PNV_AUTO_MARKER "pnv-auto:"
 /* A Flatpak application in an applications list (12.12): flatpak:<app id>, schema 6. */
 #define PNV_FLATPAK "flatpak:"
 gboolean pnv_flatpak_id_valid(const char *id);

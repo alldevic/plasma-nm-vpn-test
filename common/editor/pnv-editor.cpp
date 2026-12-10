@@ -218,7 +218,8 @@ void PnvEditorWidget::loadConfig(const NetworkManager::Setting::Ptr &setting)
     for (const auto &[key, field] : std::as_const(m_secrets))
         pnvLoadSecretOption({key, field}, data);
     loadSecrets(setting);
-    m_managed->check(m_service, data);
+    m_userName = setting.staticCast<NetworkManager::VpnSetting>()->username();
+    m_managed->check(m_service, data, m_userName);
     // The form writes only the keys it knows: saving a newer release's profile would drop the rest silently (11.1).
     const uint schema = data.value(QStringLiteral("schema"), QStringLiteral("1")).toUInt();
     if (schema > PNV_SCHEMA_VERSION) {
@@ -259,6 +260,8 @@ QVariantMap PnvEditorWidget::setting() const
         pnvWriteSecret({key, field}, secretOption(key, field), data, secrets);
     vpn.setData(data);
     vpn.setSecrets(secrets);
+    if (!m_userName.isEmpty())
+        vpn.setUsername(m_userName);
     // plasma-nm replaces the whole vpn setting with this one, so persistent is written on every save.
     vpn.setPersistent(true);
     return vpn.toMap();

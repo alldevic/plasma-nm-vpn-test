@@ -75,6 +75,7 @@ private:
 
     QScrollArea *m_scroll;
     PnvManagedBanner *m_managed;
+    QString m_userName; // kept on save: "(auto)"'s marker (12.14)
     KMessageWidget *m_tooNew;
     QVBoxLayout *m_content;
     QList<PnvBlock *> m_blocks;

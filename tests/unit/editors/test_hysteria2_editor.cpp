@@ -78,6 +78,17 @@ private Q_SLOTS:
         QVERIFY(!vpn.data().contains(QStringLiteral("port")) && !vpn.data().contains(QStringLiteral("password")));
     }
 
+    // "(auto)"'s marker in user-name (12.14): the save keeps it, as it keeps any user-name.
+    void keepsTheUserName()
+    {
+        auto setting = profile(full, map({{"password", "secret one"}, {"obfs-password", "secret two"}}));
+        setting->setUsername(QStringLiteral("pnv-auto:0b7d6c2e-4a59-4f6e-9a0a-3c1f4f1d2b8e"));
+        Hysteria2Widget widget(setting, nullptr, extraList);
+        QCOMPARE(saved(widget).username(), QStringLiteral("pnv-auto:0b7d6c2e-4a59-4f6e-9a0a-3c1f4f1d2b8e"));
+        Hysteria2Widget plain(profile(full), nullptr, extraList);
+        QVERIFY(saved(plain).username().isEmpty());
+    }
+
     void newProfileIsPersistentWithSchema()
     {
         Hysteria2Widget widget(profile({}), nullptr, extraList);

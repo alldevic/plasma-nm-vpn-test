@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plasma-nm-vpn\n"
 "Report-Msgid-Bugs-To: https://github.com/alldevic/plasma-nm-vpn/issues\n"
-"POT-Creation-Date: 2026-12-10 14:13+0000\n"
+"POT-Creation-Date: 2026-12-10 14:32+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -692,7 +692,7 @@ msgctxt "@info"
 msgid "The imported settings replace the ones in the form."
 msgstr ""
 
-#: common/editor/pnv-editor.cpp:225
+#: common/editor/pnv-editor.cpp:226
 #, kde-format
 msgctxt "@info"
 msgid ""
@@ -1787,13 +1787,23 @@ msgctxt "@info"
 msgid "The block was not cleared: %1 could not be started."
 msgstr ""
 
-#: common/widgets/managedbanner.cpp:29
+#: common/widgets/managedbanner.cpp:33
 #, kde-format
 msgctxt "@action:button"
 msgid "Detach"
 msgstr ""
 
-#: common/widgets/managedbanner.cpp:53
+#: common/widgets/managedbanner.cpp:66
+#, kde-format
+msgctxt "@info"
+msgid ""
+"The automatic choice of the subscription “%1”: it moves this connection to "
+"the subscription's best server, rewriting its address, port, credentials and "
+"TLS settings. To keep one server, turn the automatic choice off in System "
+"Settings. Your name, mode, lists, protection and DNS stay as you set them."
+msgstr ""
+
+#: common/widgets/managedbanner.cpp:88
 #, kde-format
 msgctxt "@info"
 msgid ""

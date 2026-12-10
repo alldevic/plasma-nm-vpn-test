@@ -20,16 +20,18 @@ public:
         return all.contains(uuid) ? std::optional<Connection>(all.value(uuid)) : std::nullopt;
     }
     QString create(const QString &service, const QString &name, const NMStringMap &data, const NMStringMap &secrets,
-                   QString *) override
+                   QString *, const QString &userName) override
     {
         const QString uuid = QStringLiteral("uuid-%1").arg(next++);
-        all.insert(uuid, {name, data, secrets, false});
+        all.insert(uuid, {name, data, secrets, false, userName});
         services.insert(uuid, service);
         return uuid;
     }
     bool update(const QString &uuid, const QString &name, const NMStringMap &data, const NMStringMap &secrets,
-                QString *) override
+                QString *, const QString &userName) override
     {
+        if (!userName.isEmpty())
+            all[uuid].userName = userName;
         all[uuid].name = name;
         all[uuid].data = data;
         all[uuid].secrets = secrets;
@@ -235,6 +237,11 @@ private Q_SLOTS:
         const QString a = s.autoUuid;
         QCOMPARE(nm.all[a].name, QStringLiteral("Bench (auto)"));
         QCOMPARE(nm.all[a].data.value(QStringLiteral("kill-switch")), QStringLiteral("yes"));
+        // Its marker (12.14), put back by the next rewrite when an older editor dropped it.
+        QCOMPARE(nm.all[a].userName, QStringLiteral("pnv-auto:") + s.id);
+        nm.all[a].userName.clear();
+        QVERIFY(pnvAutoWrite(s, nm, QStringLiteral("id0"), s.servers[0].toObject(), {}));
+        QCOMPARE(nm.all[a].userName, QStringLiteral("pnv-auto:") + s.id);
         // The user's own keys and name stay; the server-bound ones are the new server's, as one set.
         nm.all[a].name = QStringLiteral("Mine");
         nm.all[a].data.insert(QStringLiteral("allow-lan"), QStringLiteral("no"));
