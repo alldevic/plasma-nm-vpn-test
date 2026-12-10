@@ -6,6 +6,16 @@ plasma-nm-vpn (0.6.0~dev) UNRELEASED; urgency=medium
 
  -- Nikolay Bely <belyynikolay@gmail.com>  Wed, 09 Dec 2026 15:00:00 +0000
 
+plasma-nm-vpn (0.5.1) unstable; urgency=medium
+
+  * A direct list's Chromium no longer takes Chromium's own scope name,
+    which Opera, Brave, Microsoft Edge and Yandex Browser move into too:
+    those browsers no longer go around the VPN when only Chromium is listed.
+  * Cores unchanged: sing-box 1.14.8, xray 26.11.9, amneziawg-go
+    v3.1.20261116 and awg from amneziawg-tools v3.1.20260812.
+
+ -- Nikolay Bely <belyynikolay@gmail.com>  Thu, 10 Dec 2026 00:30:00 +0700
+
 plasma-nm-vpn (0.5.0) unstable; urgency=medium
 
   * Applications sent only through the VPN in a split mode (proxied-apps,
