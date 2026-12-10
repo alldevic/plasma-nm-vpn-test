@@ -120,7 +120,8 @@ def run_in(cgroup, url):
 
 
 def owned(name, protocol, six=False, **fields):
-    uuid = (make6 if six else make)(protocol, name, kill_switch="no", schema="4", direct_apps="pnv-probe", **fields)
+    fields.setdefault("direct_apps", "pnv-probe")
+    uuid = (make6 if six else make)(protocol, name, kill_switch="no", schema="4", **fields)
     subprocess.run(["nmcli", "connection", "modify", name, "connection.permissions", f"user:{USER}"], check=True)
     return uuid
 
@@ -145,6 +146,23 @@ def test_a_listed_application_goes_direct(names, protocol):
     # The same name outside the owner's app.slice is not the application.
     assert "pnv stand: internet" in run_in(f"/sys/fs/cgroup/system.slice/{UNIT}", "http://203.0.113.1/")
     sh("nmcli connection down pnv-p-direct")
+    assert no_traces(uuid, server_ips=SERVERS) == []
+
+
+def test_an_alias_never_goes_direct(names):
+    """0.5.1: a direct list's Chromium goes direct by the unit Plasma starts it in, never by the scope name its browser
+    process moves to, which Opera, Brave, Edge and Yandex Browser take too: a process there follows the mode."""
+    path = app_slice()
+    names.append("pnv-p-alias")
+    uuid = owned("pnv-p-alias", "hysteria2", direct_apps="chromium")
+    since = up("pnv-p-alias", uuid)
+    assert wait_for(lambda: "applications: " in journal(since, "GLIB_DOMAIN=plasma-nm-vpn"), timeout=10)
+    assert DIRECT in run_in(os.path.join(path, "app-chromium@pnvcase.service"), NEUTRAL)
+    cap = Uplink()
+    assert through(run_in(os.path.join(path, "app-org.chromium.Chromium-4713.scope"), NEUTRAL))
+    far, lines = cap.stop()
+    assert not far, lines
+    sh("nmcli connection down pnv-p-alias")
     assert no_traces(uuid, server_ips=SERVERS) == []
 
 

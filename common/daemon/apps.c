@@ -448,7 +448,9 @@ void pnv_session_apps_start(PnvSession *s)
         w->kinds[k].escaped = g_ptr_array_new_with_free_func(g_free);
         for (guint i = 0; lists[k] && i < lists[k]->len; i++) {
             g_ptr_array_add(w->kinds[k].escaped, pnv_app_escape(lists[k]->pdata[i]));
-            for (const char *const *a = pnv_app_aliases(lists[k]->pdata[i]); *a; a++)
+            /* An alias only ever forces more: other browsers move into Chromium's own scope name too (Opera,
+             * Brave, Edge, Yandex Browser), so a direct list never takes one (0.5.1). */
+            for (const char *const *a = pnv_app_aliases(lists[k]->pdata[i]); k == FORCED && *a; a++)
                 g_ptr_array_add(w->kinds[k].escaped, pnv_app_escape(*a));
         }
     }
