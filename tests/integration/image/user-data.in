@@ -22,6 +22,8 @@ packages:
   # offline once the bench has taken over the network (2.7).
   - plasma-nm
   - libjson-glib-1.0-0
+  # pnv's manager and its bus, for the applications' cases (guest/prepare).
+  - dbus-user-session
 write_files:
   # QEMU wakes a guest on the RTC alarm only from S3 (0.2).
   - path: /etc/systemd/sleep.conf.d/pnv.conf
@@ -48,5 +50,7 @@ runcmd:
   - systemctl disable systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service
   - rm -f /etc/netplan/50-cloud-init.yaml @RESOLV_CONF@
   - touch /etc/cloud/cloud-init.disabled
+  # A failed install still lets cloud-init finish (a 776 MiB image cached in 12.15): build.sh waits for this line.
+  - dpkg -s network-manager nftables iproute2 tcpdump bind9-dnsutils dnsmasq-base python3 python3-pytest curl openssl hostapd iw pkexec openssh-server plasma-nm libjson-glib-1.0-0 dbus-user-session > /dev/null && echo pnv-image-complete > /dev/ttyS0
 power_state:
   mode: poweroff

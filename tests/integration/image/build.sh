@@ -31,4 +31,5 @@ timeout 30m qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -m 2048 -smp 2
   -drive file="$img",if=virtio -drive file=seed.iso,media=cdrom,readonly=on \
   -nic user,model=virtio-net-pci || { tail -30 console.log >&2; exit 1; }
 grep -q "Cloud-init.*finished" console.log || { tail -30 console.log >&2; echo "cloud-init did not finish" >&2; exit 1; }
+grep -q pnv-image-complete console.log || { tail -30 console.log >&2; echo "packages missing" >&2; exit 1; }
 qemu-img convert -c -O qcow2 "$img" "$out"

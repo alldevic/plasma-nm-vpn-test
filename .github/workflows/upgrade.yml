@@ -73,6 +73,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: cores
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cores-staging
+          key: cores-${{ hashFiles('cores/*.env', 'scripts/fetch-cores', 'scripts/cores.sh') }}
+      - name: Fetch the cores (as for the packages, 1.2)
+        if: steps.cores.outputs.cache-hit != 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm -e GITHUB_TOKEN -v "$PWD:/src" -w /src debian:forky sh -c '
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+              ca-certificates git curl unzip python3 make gcc libc6-dev golang-go >/dev/null &&
+            scripts/fetch-cores cores-staging'
       - name: Packages
         run: |
           docker run --rm -v "$PWD:/src" -w /src debian:forky sh -ec '
