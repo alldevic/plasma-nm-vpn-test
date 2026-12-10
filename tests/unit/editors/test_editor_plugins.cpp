@@ -16,7 +16,9 @@
 #include <QRegularExpression>
 #include <QTest>
 
+#include "explain.h"
 #include "messages.h"
+#include "pnv-banners.h"
 #include "pnv-profile.h"
 #include "vpnuiplugin.h"
 
@@ -150,6 +152,15 @@ private Q_SLOTS:
             if (pnvHasMessage(PnvCode(c)))
                 QVERIFY2(pnvProblemMessage(p).contains(cyrillic), pnv_code_name(PnvCode(c)));
         }
+    }
+
+    // The banner's lines naming applications, as the notifier shows them (12.13): translated, the ids kept.
+    void banners()
+    {
+        QCOMPARE(pnvBannerText(QStringLiteral(PNV_BANNER_UNFOLLOWED "org.telegram.desktop")),
+                 QStringLiteral("Не отслеживаются и потому идут по режиму маршрутизации: org.telegram.desktop"));
+        QVERIFY(pnvBannerText(QStringLiteral(PNV_BANNER_NEWLY_DIRECT "opera")).startsWith(QStringLiteral("Отслеживаются")));
+        QVERIFY(pnvBannerText(QStringLiteral(PNV_BANNER_STATUS "opera: followed (3)")).contains(QStringLiteral("юнит")));
     }
 };
 

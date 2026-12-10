@@ -63,6 +63,9 @@ void PnvNotifier::banner(const QString &uuid, const QString &name, const QString
     QSet<QString> current;
 
     for (const QString &line : lines) {
+        // Each application's status is the details' (12.13b), not a degraded state.
+        if (line.startsWith(QLatin1String(PNV_BANNER_STATUS)))
+            continue;
         const QString key = uuid + QLatin1Char('\n') + line;
         current.insert(key);
         if (m_shown.contains(key))

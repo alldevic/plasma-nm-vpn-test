@@ -252,7 +252,8 @@ def lists_mirror():
     if had:
         sh(f"cp {conf} /tmp/pnv-lists-conf.bak")
     sh(f"mkdir -p /etc/plasma-nm-vpn && printf '[lists]\\napi=https://lists.stand.test\\n"
-       f"download=https://lists.stand.test\\nca-file=/run/pnv-stand/lists.crt\\n' >> {conf}")
+       f"download=https://lists.stand.test\\ntelegram=https://lists.stand.test/resources/cidr.txt\\n"
+       f"ca-file=/run/pnv-stand/lists.crt\\n' >> {conf}")
     serve_lists("good")
     try:
         yield

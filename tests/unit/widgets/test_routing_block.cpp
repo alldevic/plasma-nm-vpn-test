@@ -3,12 +3,14 @@
 // explain kept, the list state shown, and the list dialog's checks; the lists' export and import (10.13);
 // applications in direct lists (10.21).
 #include <QComboBox>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QTemporaryDir>
@@ -336,6 +338,21 @@ private Q_SLOTS:
         QVERIFY(!(apps->item(2)->flags() & Qt::ItemIsEnabled));
         QCOMPARE(apps->item(3)->text(), QStringLiteral("gone.app (not installed)"));
         QCOMPARE(apps->item(3)->checkState(), Qt::Checked);
+        // Its networks instead (12.13b): added, then nothing more to add.
+        auto *telegram = dialog.findChild<QPushButton *>(QStringLiteral("addTelegram"));
+        auto *subnets = dialog.findChild<QPlainTextEdit *>(QStringLiteral("listSubnets"));
+        dialog.setTelegramNetworks({}, {});
+        QVERIFY(!telegram->isEnabled());
+        dialog.setTelegramNetworks({QStringLiteral("149.154.160.0/20"), QStringLiteral("2001:b28:f23d::/48")},
+                                   QDateTime(QDate(2026, 12, 10), QTime(0, 0)));
+        QVERIFY(telegram->isEnabled());
+        telegram->click();
+        QVERIFY(subnets->toPlainText().endsWith(QLatin1String("149.154.160.0/20\n2001:b28:f23d::/48")));
+        QVERIFY(!telegram->isEnabled());
+        subnets->setPlainText(subnets->toPlainText().remove(QLatin1String("\n2001:b28:f23d::/48")));
+        QVERIFY(telegram->isEnabled() && telegram->text().startsWith(QLatin1String("Update")));
+        telegram->click();
+        QVERIFY(!telegram->isEnabled());
         QVERIFY(dialog.findChild<QLabel *>(QStringLiteral("appWarning"))->text().contains(QLatin1String("Firefox ESR")));
         apps->item(1)->setCheckState(Qt::Checked);
         dialog.findChild<QLineEdit *>(QStringLiteral("listAppSearch"))->setText(QStringLiteral("dolph"));

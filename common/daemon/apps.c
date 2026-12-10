@@ -38,6 +38,7 @@ typedef struct {
     GPtrArray *escaped;
     GPtrArray *service; /* a direct entry of a shared name (12.11): its own unit only, never a scope */
     GPtrArray *flatpak; /* app ids (12.12) */
+    GPtrArray *ids;     /* the listed id of each escaped entry */
     GHashTable *units;  /* name → inode (guint64) */
 } Kind;
 
@@ -64,6 +65,12 @@ struct PnvAppWatch {
     GHashTable *moved;      /* name → its origin's kind + 1 (12.11) */
     GHashTable *pending;    /* name → Pending */
     char *manager;
+    GPtrArray *unfollowed, *newly_direct; /* listed ids, for the banner (12.13) */
+    char *unfollowed_line, *newly_direct_line;
+    GPtrArray *listed[KINDS]; /* every listed id, for the status (12.13b) */
+    GHashTable *moved_id;     /* name → the listed id of a scope placed by the move */
+    char *status_line;
+    guint status_timer;
     int slice, inotify;
     guint source, retry, settle;
     gboolean capped;
@@ -164,6 +171,8 @@ static void classify(PnvAppWatch *w, const char *name, guint64 inode)
         g_hash_table_insert(w->classified, g_strdup(name), g_memdup2(&inode, sizeof inode));
 }
 
+static void status_changed(PnvAppWatch *w);
+
 static void add(PnvAppWatch *w, const char *name)
 {
     PnvSession *s = w->session;
@@ -205,8 +214,10 @@ static void add(PnvAppWatch *w, const char *name)
         return;
     set = set_name(w->kinds[k].set, s->uuid);
     script = g_strdup_printf("add element inet plasma_nm_vpn %s { %" G_GUINT64_FORMAT " }\n", set, (guint64)st.st_ino);
-    if (nft(s, script))
+    if (nft(s, script)) {
         g_hash_table_insert(w->kinds[k].units, g_strdup(name), g_memdup2(&(guint64){st.st_ino}, sizeof(guint64)));
+        status_changed(w);
+    }
 }
 
 static void drop(PnvAppWatch *w, const char *name)
@@ -232,7 +243,9 @@ static void drop(PnvAppWatch *w, const char *name)
         script = g_strdup_printf("destroy element inet plasma_nm_vpn %s { %" G_GUINT64_FORMAT " }\n", set, *inode);
         nft(w->session, script);
         g_hash_table_remove(w->kinds[k].units, name);
+        status_changed(w);
     }
+    g_hash_table_remove(w->moved_id, name);
 }
 
 static void pending_free(gpointer data)
@@ -263,11 +276,122 @@ static char **followed_units(PnvAppWatch *w)
     return (char **)g_ptr_array_free(all, FALSE);
 }
 
+/* The listed id a unit's name matches in a kind, or NULL. */
+static const char *listed_id(PnvAppWatch *w, guint k, const char *unit)
+{
+    for (guint i = 0; i < w->kinds[k].escaped->len; i++)
+        if (pnv_app_unit_matches(unit, strlen(unit), w->kinds[k].escaped->pdata[i]))
+            return w->kinds[k].ids->pdata[i];
+    return NULL;
+}
+
+static char *line(const char *prefix, GPtrArray *ids)
+{
+    g_autoptr(GString) out = NULL;
+
+    if (!ids->len)
+        return NULL;
+    out = g_string_new(prefix);
+    for (guint i = 0; i < ids->len; i++)
+        g_string_append_printf(out, "%s%s", i ? ", " : "", (char *)ids->pdata[i]);
+    return g_string_free(g_steal_pointer(&out), FALSE);
+}
+
+/* A listed id into the banner's line, once. */
+static void name_in(PnvAppWatch *w, GPtrArray *ids, const char *id)
+{
+    if (!id || g_ptr_array_find_with_equal_func(ids, id, g_str_equal, NULL))
+        return;
+    g_ptr_array_add(ids, g_strdup(id));
+    g_free(w->unfollowed_line);
+    g_free(w->newly_direct_line);
+    w->unfollowed_line = line(PNV_BANNER_UNFOLLOWED, w->unfollowed);
+    w->newly_direct_line = line(PNV_BANNER_NEWLY_DIRECT, w->newly_direct);
+    if (w->session->config_sent)
+        pnv_session_send_config(w->session);
+}
+
+/* Whether a unit of a kind is the listed id's: by its origin, its name, an alias or Flatpak's scope. */
+static gboolean unit_is(PnvAppWatch *w, guint k, const char *id, const char *unit)
+{
+    const char *moved = g_hash_table_lookup(w->moved_id, unit);
+    gsize n = strlen(unit);
+    g_autofree char *escaped = NULL;
+
+    if (moved)
+        return g_str_equal(moved, id);
+    if (g_str_has_prefix(id, PNV_FLATPAK))
+        return pnv_flatpak_unit_matches(unit, n, id + strlen(PNV_FLATPAK));
+    escaped = pnv_app_escape(id);
+    if (pnv_app_unit_matches(unit, n, escaped))
+        return !(k == DIRECT && pnv_app_shared(id)) || g_str_has_suffix(unit, ".service");
+    for (const char *const *a = pnv_app_aliases(id, k == DIRECT, PNV_SCHEMA_VERSION); *a; a++) {
+        g_autofree char *alias = pnv_app_escape(*a);
+        if (pnv_app_unit_matches(unit, n, alias))
+            return TRUE;
+    }
+    return FALSE;
+}
+
+/* Each listed application's status (12.13b): followed, with its units; not running; or cannot be followed. */
+static gboolean status_update(gpointer data)
+{
+    PnvAppWatch *w = data;
+    g_autoptr(GString) line = g_string_new(NULL);
+
+    w->status_timer = 0;
+    for (guint k = 0; k < KINDS; k++)
+        for (guint i = 0; i < w->listed[k]->len; i++) {
+            const char *id = w->listed[k]->pdata[i];
+            GHashTableIter it;
+            gpointer unit;
+            guint units = 0;
+
+            g_hash_table_iter_init(&it, w->kinds[k].units);
+            while (g_hash_table_iter_next(&it, &unit, NULL))
+                units += unit_is(w, k, id, unit);
+            g_string_append_printf(line, "%s%s: ", line->len ? "; " : PNV_BANNER_STATUS, id);
+            if (!pnv_app_followed(id))
+                g_string_append(line, "cannot be followed");
+            else if (units)
+                g_string_append_printf(line, "followed (%u)", units);
+            else
+                g_string_append(line, "not running");
+        }
+    if (g_strcmp0(line->str, w->status_line) != 0 && line->len) {
+        g_free(w->status_line);
+        w->status_line = g_string_free(g_steal_pointer(&line), FALSE);
+        if (w->session->config_sent && w->session->apps == w)
+            pnv_session_send_config(w->session);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+/* At most one update a second, as applications start several units at once. */
+static void status_changed(PnvAppWatch *w)
+{
+    if (!w->status_timer)
+        w->status_timer = g_timeout_add_seconds(1, status_update, w);
+}
+
 static void decide(PnvAppWatch *w, const char *name, guint kind, const char *origin)
 {
+    const char *id = g_hash_table_lookup(w->moved_id, origin);
+
+    if (!id)
+        id = listed_id(w, kind, origin);
+    if (id)
+        g_hash_table_insert(w->moved_id, g_strdup(name), g_strdup(id));
     g_hash_table_insert(w->moved, g_strdup(name), GUINT_TO_POINTER(kind + 1));
     pnv_message(w->session, "applications: %s came from %s, %s", name, origin,
                 kind == FORCED ? "through the VPN" : "directly");
+    /* The upgrade's notice (12.13): a direct application followed by the move goes directly for every site, which
+     * 0.5.x did not do for it; said once per connection and application. */
+    if (kind == DIRECT && by_name(w, name) != DIRECT) {
+        const char *id = listed_id(w, DIRECT, origin);
+        if (id && !pnv_cache_moved_seen(PNV_CACHE_DIR, w->session->uuid, id))
+            name_in(w, w->newly_direct, id);
+    }
 }
 
 static gboolean settle(gpointer data)
@@ -286,6 +410,9 @@ static gboolean settle(gpointer data)
             decide(w, name, p->kind, p->origin);
         else if (alive && ++p->tries < SETTLE_TRIES)
             continue;
+        /* A forced application placed by neither its origin nor its name: said (12.10). */
+        else if (p->kind == FORCED && by_name(w, name) != FORCED)
+            name_in(w, w->unfollowed, listed_id(w, FORCED, p->origin));
         g_ptr_array_add(done, g_strdup(name));
     }
     for (guint i = 0; i < done->len; i++) {
@@ -537,12 +664,37 @@ void pnv_app_watch_free(PnvAppWatch *w)
         g_ptr_array_unref(w->kinds[k].escaped);
         g_ptr_array_unref(w->kinds[k].service);
         g_ptr_array_unref(w->kinds[k].flatpak);
+        g_ptr_array_unref(w->kinds[k].ids);
     }
+    g_ptr_array_unref(w->unfollowed);
+    g_ptr_array_unref(w->newly_direct);
+    for (guint k = 0; k < KINDS; k++)
+        g_ptr_array_unref(w->listed[k]);
+    g_hash_table_unref(w->moved_id);
+    g_clear_handle_id(&w->status_timer, g_source_remove);
+    g_free(w->status_line);
+    g_free(w->unfollowed_line);
+    g_free(w->newly_direct_line);
     g_hash_table_unref(w->classified);
     g_hash_table_unref(w->moved);
     g_hash_table_unref(w->pending);
     g_free(w->manager);
     g_free(w);
+}
+
+const char *pnv_app_watch_unfollowed(const PnvAppWatch *w)
+{
+    return w ? w->unfollowed_line : NULL;
+}
+
+const char *pnv_app_watch_newly_direct(const PnvAppWatch *w)
+{
+    return w ? w->newly_direct_line : NULL;
+}
+
+const char *pnv_app_watch_status(const PnvAppWatch *w)
+{
+    return w ? w->status_line : NULL;
 }
 
 gboolean pnv_app_watch_direct(const PnvAppWatch *w)
@@ -630,6 +782,9 @@ void pnv_session_apps_start(PnvSession *s)
     w->forced = s->forced_wanted;
     w->classified = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
     w->moved = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+    w->moved_id = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+    w->unfollowed = g_ptr_array_new_with_free_func(g_free);
+    w->newly_direct = g_ptr_array_new_with_free_func(g_free);
     w->pending = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, pending_free);
     w->manager = g_strdup_printf("/user.slice/user-%1$u.slice/user@%1$u.service", (guint)uid);
     for (guint k = 0; k < KINDS; k++) {
@@ -638,18 +793,27 @@ void pnv_session_apps_start(PnvSession *s)
         w->kinds[k].escaped = g_ptr_array_new_with_free_func(g_free);
         w->kinds[k].service = g_ptr_array_new_with_free_func(g_free);
         w->kinds[k].flatpak = g_ptr_array_new_with_free_func(g_free);
+        w->kinds[k].ids = g_ptr_array_new_with_free_func(g_free);
+        w->listed[k] = g_ptr_array_new_with_free_func(g_free);
         for (guint i = 0; lists[k] && i < lists[k]->len; i++) {
             const char *id = lists[k]->pdata[i];
+            g_ptr_array_add(w->listed[k], g_strdup(id));
             if (g_str_has_prefix(id, PNV_FLATPAK)) {
                 g_ptr_array_add(w->kinds[k].flatpak, g_strdup(id + strlen(PNV_FLATPAK)));
                 continue;
             }
             /* Other browsers move into Chromium's own scope name too (Opera, Brave, Edge, Yandex Browser): a direct
              * list never takes a shared name's scope (0.5.1, 12.11). */
-            g_ptr_array_add(k == DIRECT && pnv_app_shared(id) ? w->kinds[k].service : w->kinds[k].escaped,
-                            pnv_app_escape(id));
-            for (const char *const *a = pnv_app_aliases(id, k == DIRECT, PNV_SCHEMA_VERSION); *a; a++)
+            if (k == DIRECT && pnv_app_shared(id)) {
+                g_ptr_array_add(w->kinds[k].service, pnv_app_escape(id));
+            } else {
+                g_ptr_array_add(w->kinds[k].escaped, pnv_app_escape(id));
+                g_ptr_array_add(w->kinds[k].ids, g_strdup(id));
+            }
+            for (const char *const *a = pnv_app_aliases(id, k == DIRECT, PNV_SCHEMA_VERSION); *a; a++) {
                 g_ptr_array_add(w->kinds[k].escaped, pnv_app_escape(*a));
+                g_ptr_array_add(w->kinds[k].ids, g_strdup(id));
+            }
         }
     }
     /* A profile or lists older than an alias may now name one application both ways: forced wins (12.11). */
@@ -660,6 +824,11 @@ void pnv_session_apps_start(PnvSession *s)
                             (char *)lists[FORCED]->pdata[i], (char *)lists[DIRECT]->pdata[j]);
     s->apps = w;
     pnv_session_add_cleanup(s, "applications", apps_cleanup);
+    status_changed(w);
+    /* Known not to be followed (12.6): said in the banner (12.13). */
+    for (guint i = 0; lists[FORCED] && i < lists[FORCED]->len; i++)
+        if (!pnv_app_followed(lists[FORCED]->pdata[i]))
+            name_in(w, w->unfollowed, lists[FORCED]->pdata[i]);
 #ifdef PNV_TEST_HOOKS
     /* apps-delay: the first scan waits, as for a slice not there yet (11.12). */
     if (pnv_test_hook(s, "apps-delay")) {

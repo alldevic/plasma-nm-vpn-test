@@ -1324,9 +1324,13 @@ void pnv_session_send_config(PnvSession *s)
     if (s->profile->mtu)
         g_variant_builder_add(&b, "{sv}", NM_VPN_PLUGIN_CONFIG_MTU, g_variant_new_uint32(s->profile->mtu));
     /* The degraded states, one line each (9.4); an empty banner clears the one a reconnect's state left. */
-    if (s->banner || s->routing_fallback || s->domain_banner || s->apps_banner || s->config_sent) {
+    if (s->banner || s->routing_fallback || s->domain_banner || s->apps_banner || s->config_sent ||
+        (s->apps && (pnv_app_watch_unfollowed(s->apps) || pnv_app_watch_newly_direct(s->apps) ||
+                     pnv_app_watch_status(s->apps)))) {
         const char *lines[] = {s->banner, s->routing_fallback ? PNV_BANNER_ROUTING_FULL : NULL, s->domain_banner,
-                               s->apps_banner};
+                               s->apps_banner, s->apps ? pnv_app_watch_unfollowed(s->apps) : NULL,
+                               s->apps ? pnv_app_watch_newly_direct(s->apps) : NULL,
+                               s->apps ? pnv_app_watch_status(s->apps) : NULL};
         g_autoptr(GPtrArray) shown = g_ptr_array_new();
         g_autofree char *banner = NULL;
 

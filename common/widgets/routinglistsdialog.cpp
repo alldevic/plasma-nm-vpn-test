@@ -7,6 +7,7 @@
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -44,6 +45,8 @@ PnvRoutingListsDialog::PnvRoutingListsDialog(QWidget *parent)
     , m_appSearch(new QLineEdit(this))
     , m_apps(new QListWidget(this))
     , m_appWarning(new QLabel(this))
+    , m_telegram(new QPushButton(this))
+    , m_telegramNote(new QLabel(this))
     , m_installed(PnvApplications::installed())
     , m_problems(new QLabel(this))
     , m_buttons(new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, this))
@@ -115,6 +118,29 @@ PnvRoutingListsDialog::PnvRoutingListsDialog(QWidget *parent)
     appsNote->setWordWrap(true);
     form->addRow(appsNote);
     form->addRow(m_appWarning);
+    // Telegram cannot be followed as Plasma starts it: its networks instead, copied into the list (12.13b).
+    m_telegram->setObjectName(QStringLiteral("addTelegram"));
+    m_telegramNote->setObjectName(QStringLiteral("telegramNote"));
+    m_telegramNote->setWordWrap(true);
+    form->addRow(m_telegram);
+    form->addRow(m_telegramNote);
+    connect(m_telegram, &QPushButton::clicked, this, [this] {
+        QStringList subnets = lines(m_subnets);
+        for (const QString &n : std::as_const(m_telegramNetworks))
+            if (!subnets.contains(n))
+                subnets << n;
+        m_subnets->setPlainText(subnets.join(QLatin1Char('\n')));
+    });
+    {
+        QFile cidr(QStringLiteral("/var/cache/plasma-nm-vpn/lists/telegram.cidr"));
+        QStringList networks;
+        if (cidr.size() < 65536 && cidr.open(QIODevice::ReadOnly) && cidr.readLine() == "pnv-cidr 1\n")
+            while (!cidr.atEnd())
+                networks << QString::fromLatin1(cidr.readLine()).trimmed();
+        networks.removeAll(QString());
+        m_telegramNetworks = networks;
+        m_telegramFetched = QFileInfo(cidr).lastModified();
+    }
     auto *note = new QLabel(i18nc("@info", "AmneziaWG connections match a list's domains in what applications ask the "
                                            "system's DNS."),
                             this);
@@ -581,8 +607,35 @@ QStringList PnvRoutingListsDialog::problems(const PnvRoutingList &list, const QL
     return out;
 }
 
+void PnvRoutingListsDialog::setTelegramNetworks(const QStringList &networks, const QDateTime &fetched)
+{
+    m_telegramNetworks = networks;
+    m_telegramFetched = fetched;
+    refresh();
+}
+
 void PnvRoutingListsDialog::refresh()
 {
+    {
+        const bool telegram = std::any_of(m_installed.cbegin(), m_installed.cend(), [](const PnvApplication &a) {
+            return !pnv_app_followed(a.id.toUtf8().constData());
+        });
+        const QStringList subnets = m_current >= 0 ? m_lists.at(m_current).subnets : QStringList();
+        const qsizetype have = std::count_if(m_telegramNetworks.cbegin(), m_telegramNetworks.cend(),
+                                             [&](const QString &n) { return subnets.contains(n); });
+        m_telegram->setVisible(telegram);
+        m_telegramNote->setVisible(telegram);
+        m_telegram->setText(have ? i18nc("@action:button", "Update Telegram's Networks in This List")
+                                 : i18nc("@action:button", "Add Telegram's Networks to This List"));
+        m_telegram->setEnabled(m_current >= 0 && !m_telegramNetworks.isEmpty() && have < m_telegramNetworks.size());
+        m_telegramNote->setText(
+            m_telegramNetworks.isEmpty()
+                ? i18nc("@info", "Telegram cannot be followed as Plasma starts it. Its networks are fetched with the "
+                                 "routing lists, while a connection routes by a mode; then they can be added here.")
+                : i18nc("@info %1 date", "Telegram cannot be followed as Plasma starts it: its networks in a list "
+                                         "send it this list's way instead. From core.telegram.org, fetched %1.",
+                        QLocale().toString(m_telegramFetched.date(), QLocale::ShortFormat)));
+    }
     QStringList all, browsers;
     for (const PnvRoutingList &l : std::as_const(m_lists)) {
         all << problems(l, m_lists);

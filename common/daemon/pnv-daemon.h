@@ -146,6 +146,12 @@ void pnv_app_watch_free(PnvAppWatch *watch);
 void pnv_apps_remove(const char *uuid);
 /* The watcher follows direct applications (it may follow only forced ones, 11.9). */
 gboolean pnv_app_watch_direct(const PnvAppWatch *watch);
+/* The banner's lines naming applications (12.13), or NULL: forced ones that are not followed; direct ones followed
+ * into a unit of another name for the first time on this connection. */
+const char *pnv_app_watch_unfollowed(const PnvAppWatch *watch);
+const char *pnv_app_watch_newly_direct(const PnvAppWatch *watch);
+/* Each listed application's status for the connection's details (12.13b); the notifier does not show it. */
+const char *pnv_app_watch_status(const PnvAppWatch *watch);
 /* The one user of connection.permissions; FALSE for a connection for all users or several. */
 gboolean pnv_session_owner(PnvSession *session, uid_t *uid);
 void pnv_session_forced_block_keep(PnvSession *session);
@@ -179,6 +185,9 @@ gboolean pnv_cache_write(const char *dir, const char *uuid, const char *server, 
 /* The same file's [ipv6] group: the last probe of the profile's server (server.c, 9.9). */
 gboolean pnv_cache_ipv6_read(const char *dir, const char *uuid, const char *server, gboolean *egress, gint64 *checked);
 gboolean pnv_cache_ipv6_write(const char *dir, const char *uuid, const char *server, gboolean egress, gint64 checked);
+/* The same file's [applications] moved: the direct entries said once to go directly by the move (12.13). TRUE if id
+ * was said already; else it is recorded. */
+gboolean pnv_cache_moved_seen(const char *dir, const char *uuid, const char *id);
 gboolean pnv_pool_reserve(const char *uuid, const char *run_dir, guint32 *network, GError **error);
 /* The same, in the run directory's file named file ("subnet", or "subnet-forced" for the forced TUN, 11.9). */
 gboolean pnv_pool_reserve_as(const char *uuid, const char *run_dir, const char *file, guint32 *network,

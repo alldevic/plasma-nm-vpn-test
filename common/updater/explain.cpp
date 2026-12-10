@@ -2,6 +2,7 @@
 #include "explain.h"
 
 #include <KLocalizedString>
+#include <QRegularExpression>
 #include <QUrl>
 
 #include "pnv-banners.h"
@@ -73,6 +74,34 @@ QString pnvBannerText(const QString &line)
     if (line == QLatin1String(PNV_BANNER_FORCED_BLOCKED))
         return i18nc("@info", "Applications you send through the VPN stay blocked until you connect again or press "
                               "Clear.");
+    if (line.startsWith(QLatin1String(PNV_BANNER_STATUS))) {
+        QStringList out;
+        for (const QString &entry : line.mid(QLatin1String(PNV_BANNER_STATUS).size()).split(QStringLiteral("; "))) {
+            const qsizetype colon = entry.lastIndexOf(QStringLiteral(": "));
+            const QString id = entry.left(colon), state = entry.mid(colon + 2);
+            static const QRegularExpression followed(QStringLiteral("^followed \\((\\d+)\\)$"));
+            const QRegularExpressionMatch m = followed.match(state);
+            if (colon < 0)
+                out << entry;
+            else if (m.hasMatch())
+                out << i18ncp("@info %2 an application's id", "%2: followed (%1 unit)", "%2: followed (%1 units)",
+                              m.captured(1).toInt(), id);
+            else if (state == QLatin1String("not running"))
+                out << i18nc("@info %1 an application's id", "%1: not running", id);
+            else if (state == QLatin1String("cannot be followed"))
+                out << i18nc("@info %1 an application's id", "%1: cannot be followed", id);
+            else
+                out << entry;
+        }
+        return i18nc("@info %1 each application's status", "Applications: %1", out.join(QStringLiteral("; ")));
+    }
+    if (line.startsWith(QLatin1String(PNV_BANNER_UNFOLLOWED)))
+        return i18nc("@info %1 applications' ids", "Not followed, so they follow the routing mode: %1",
+                     line.mid(QLatin1String(PNV_BANNER_UNFOLLOWED).size()));
+    if (line.startsWith(QLatin1String(PNV_BANNER_NEWLY_DIRECT)))
+        return i18nc("@info %1 applications' ids", "Followed into a unit of another name, so they now go directly for "
+                                                   "every site: %1",
+                     line.mid(QLatin1String(PNV_BANNER_NEWLY_DIRECT).size()));
     if (line == QLatin1String(PNV_BANNER_SET_FULL))
         return i18nc("@info", "Too many addresses for the domain rules: all traffic goes through the VPN until you "
                               "reconnect.");

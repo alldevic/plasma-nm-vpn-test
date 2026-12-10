@@ -154,6 +154,27 @@ gboolean pnv_cache_ipv6_read(const char *dir, const char *uuid, const char *serv
     return !error && g_strcmp0(name, server) == 0;
 }
 
+gboolean pnv_cache_moved_seen(const char *dir, const char *uuid, const char *id)
+{
+    g_autofree char *path = g_build_filename(dir, uuid, NULL);
+    g_autoptr(GKeyFile) file = g_key_file_new();
+    g_auto(GStrv) seen = NULL;
+    g_autoptr(GStrvBuilder) all = g_strv_builder_new();
+    g_auto(GStrv) out = NULL;
+
+    g_key_file_load_from_file(file, path, G_KEY_FILE_NONE, NULL);
+    seen = g_key_file_get_string_list(file, "applications", "moved", NULL, NULL);
+    if (seen && g_strv_contains((const char *const *)seen, id))
+        return TRUE;
+    if (seen)
+        g_strv_builder_addv(all, (const char **)seen);
+    g_strv_builder_add(all, id);
+    out = g_strv_builder_end(all);
+    g_key_file_set_string_list(file, "applications", "moved", (const char *const *)out, g_strv_length(out));
+    cache_save(path, dir, file, NULL);
+    return FALSE;
+}
+
 gboolean pnv_cache_ipv6_write(const char *dir, const char *uuid, const char *server, gboolean egress, gint64 checked)
 {
     g_autofree char *path = g_build_filename(dir, uuid, NULL);

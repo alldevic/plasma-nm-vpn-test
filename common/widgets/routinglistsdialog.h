@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <QDateTime>
 #include <QDialog>
 
 #include "applications.h"
@@ -12,6 +13,7 @@ class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
+class QPushButton;
 
 // The user's named lists (9.15): a name, direct or through the VPN, domains and subnets one a line, checked by the
 // 2.2 validators. Saving writes the user's file and offers to update the profiles that use a changed list. Export
@@ -39,6 +41,8 @@ public:
     bool exportFile(const QString &path);
     // For tests: the question before an import applies; by default a preview that also offers to replace.
     void setImportConfirmation(std::function<bool(const QStringList &changes, bool past)> confirm);
+    // Telegram's networks the lists timer fetched (12.13b), and when; read from the lists' store by default.
+    void setTelegramNetworks(const QStringList &networks, const QDateTime &fetched);
 
     void accept() override;
 
@@ -61,6 +65,10 @@ private:
     QLineEdit *m_appSearch;
     QListWidget *m_apps;
     QLabel *m_appWarning;
+    QPushButton *m_telegram;
+    QLabel *m_telegramNote;
+    QStringList m_telegramNetworks;
+    QDateTime m_telegramFetched;
     QList<PnvApplication> m_installed;
     QLabel *m_problems;
     QDialogButtonBox *m_buttons;

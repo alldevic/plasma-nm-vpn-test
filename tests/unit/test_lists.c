@@ -224,6 +224,28 @@ static void test_names(void)
     g_assert_false(pnv_names_check(copy, size, &hashes, &count));
 }
 
+/* Telegram's networks (12.13b): its cidr.txt as published passes the package's own bounds; a broad prefix does not. */
+static void test_telegram(void)
+{
+    static const char good[] = "pnv-cidr 1\n91.108.56.0/22\n91.108.4.0/22\n91.108.8.0/22\n91.108.16.0/22\n"
+                               "91.108.12.0/22\n149.154.160.0/20\n91.105.192.0/23\n91.108.20.0/22\n185.76.151.0/24\n"
+                               "2001:b28:f23d::/48\n2001:b28:f23f::/48\n2001:67c:4e8::/48\n2001:b28:f23c::/48\n"
+                               "2a0a:f280::/32\n";
+    g_autoptr(PnvRuleList) l = pnv_rule_list_new(), broad = pnv_rule_list_new();
+    PnvListCaps caps = {0};
+    g_autoptr(GError) error = NULL;
+
+    g_assert_nonnull(pnv_lists_source("telegram")->url);
+    g_assert_true(pnv_lists_load_caps(PNV_SOURCE_DIR "/common/data/lists.conf", "telegram", &caps, &error));
+    g_assert_true(pnv_lists_parse_cidr_file(good, strlen(good), 4096, l->v4, l->v6, &error));
+    g_assert_true(pnv_lists_check(l, &caps, NULL, &error));
+    g_assert_cmpuint(l->v4->len, ==, 9);
+    g_assert_cmpuint(l->v6->len, ==, 5);
+    g_assert_true(pnv_lists_parse_cidr_file("pnv-cidr 1\n91.0.0.0/8\n91.108.4.0/22\n149.154.160.0/20\n", 53, 4096,
+                                            broad->v4, broad->v6, &error));
+    g_assert_false(pnv_lists_check(broad, &caps, NULL, NULL));
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -233,5 +255,6 @@ int main(int argc, char **argv)
     g_test_add_func("/lists/check", test_check);
     g_test_add_func("/lists/manifest", test_manifest);
     g_test_add_func("/lists/names", test_names);
+    g_test_add_func("/lists/telegram", test_telegram);
     return g_test_run();
 }

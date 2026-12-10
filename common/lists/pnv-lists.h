@@ -24,6 +24,7 @@ typedef struct {
     const char *geoip;       /* the geoip release's .dat asset, NULL: none */
     const char *geoip_code;  /* the entry of the .dat */
     gboolean direct;         /* sends traffic past the tunnel (else through it) */
+    const char *url;         /* a plain list of prefixes at an address of its own (12.13b), NULL: GitHub's releases */
 } PnvListSource;
 
 const PnvListSource *pnv_lists_source(const char *name);

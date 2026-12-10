@@ -17,6 +17,8 @@ static const PnvListSource sources[] = {
     {"ru", NULL, "geoip.dat", "RU", TRUE},
     /* "Only blocked sites": the full blocked domains and the blocked IPs. */
     {"blocked", "ru-blocked-all.txt", "ru-blocked.dat", "RU-BLOCKED", FALSE},
+    /* Telegram's own networks, which the lists dialog copies into a list (12.13b): not a mode's. */
+    {"telegram", NULL, NULL, NULL, FALSE, "https://core.telegram.org/resources/cidr.txt"},
     {NULL},
 };
 

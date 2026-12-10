@@ -5,6 +5,7 @@
 #include <QTest>
 
 #include "explain.h"
+#include "pnv-banners.h"
 #include "parse.h"
 #include "store.h"
 
@@ -66,6 +67,19 @@ private Q_SLOTS:
         PnvFetchAnswer ok;
         ok.status = 200;
         QVERIFY(pnvExplainFetch(ok, s, false).isEmpty());
+    }
+
+    void bannersNamingApplications()
+    {
+        // 12.13: the ids after the fixed text stay as they are.
+        QCOMPARE(pnvBannerText(QStringLiteral(PNV_BANNER_UNFOLLOWED "org.telegram.desktop, opera")),
+                 QStringLiteral("Not followed, so they follow the routing mode: org.telegram.desktop, opera"));
+        QVERIFY(pnvBannerText(QStringLiteral(PNV_BANNER_NEWLY_DIRECT "opera")).endsWith(QLatin1String(": opera")));
+        // 12.13b: each application's status.
+        QCOMPARE(pnvBannerText(QStringLiteral(PNV_BANNER_STATUS "firefox-esr: followed (2); flatpak:im.riot.Riot: not "
+                                                                "running; org.telegram.desktop: cannot be followed")),
+                 QStringLiteral("Applications: firefox-esr: followed (2 units); flatpak:im.riot.Riot: not running; "
+                                "org.telegram.desktop: cannot be followed"));
     }
 
     void responseIntoState()

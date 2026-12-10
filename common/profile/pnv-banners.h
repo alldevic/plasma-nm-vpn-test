@@ -22,6 +22,12 @@
  * switch's banner and a notification say so (no session is left to carry a banner). */
 #define PNV_BANNER_FORCED_BLOCKED                                                                                     \
     "Applications you send through the VPN stay blocked until you connect again or press Clear."
+/* 12.13: lines that name applications, their ids after the fixed text. */
+#define PNV_BANNER_UNFOLLOWED "Not followed, so they follow the routing mode: "
+#define PNV_BANNER_NEWLY_DIRECT "Followed into a unit of another name, so they now go directly for every site: "
+/* 12.13b: each listed application's status, "<id>: followed (<units>)", "<id>: not running" or "<id>: cannot be
+ * followed", "; " between them; not a degraded state, so no notification. */
+#define PNV_BANNER_STATUS "Applications: "
 #define PNV_BANNER_SET_FULL "Too many addresses for the domain rules: all traffic goes through the VPN until you reconnect."
 
 #endif

@@ -18,6 +18,7 @@
 #define WORK "/var/lib/private/plasma-nm-vpn-lists"
 #define CAPS PNV_SHARE_DIR "/lists.conf"
 #define SING_BOX "/usr/lib/plasma-nm-vpn/bin/sing-box"
+#define PLAIN_MAX (64u << 10)
 
 static char *conf(const char *key, const char *fallback)
 {
@@ -55,6 +56,9 @@ static GStrv needed_lists(void)
             if (safe_list_name(*l) && g_hash_table_add(seen, g_strdup(*l)))
                 g_strv_builder_add(out, *l);
     }
+    /* Telegram's networks along with the rule lists, for the lists dialog (12.13b). */
+    if (g_hash_table_size(seen) && !g_hash_table_contains(seen, "telegram"))
+        g_strv_builder_add(out, "telegram");
     return g_strv_builder_end(out);
 }
 
@@ -331,6 +335,15 @@ static int fetch(void)
         if (!s)
             continue;
         g_mkdir_with_parents(dir, 0700);
+        if (s->url) {
+            g_autoptr(GError) error = NULL;
+            g_autofree char *url = conf(s->name, s->url), *out = g_build_filename(dir, "cidr.txt", NULL);
+            if (!fetch_retry(url, &path, PLAIN_MAX, out, &error)) {
+                g_printerr("%s: %s\n", s->name, error->message);
+                failed++;
+            }
+            continue;
+        }
         for (gsize i = 0; i < G_N_ELEMENTS(parts); i++) {
             g_autoptr(GError) error = NULL;
             g_autofree char *release_url = NULL, *release_out = NULL, *asset_url = NULL, *asset_out = NULL;
@@ -381,6 +394,27 @@ static gboolean sha256_matches(const char *data, gsize length, const char *want)
     return g_str_equal(got, want);
 }
 
+/* A plain list of prefixes (12.13b): one per line, as the compiled .cidr holds them; published when fetched. */
+static gboolean parse_plain(const char *raw, PnvRuleList *list, gint64 *published, GError **error)
+{
+    g_autofree char *path = g_build_filename(raw, "cidr.txt", NULL), *data = NULL;
+    g_autoptr(GString) text = g_string_new("pnv-cidr 1\n");
+    g_auto(GStrv) lines = NULL;
+    gsize length;
+    struct stat st;
+
+    if (!read_file(path, PLAIN_MAX, &data, &length, error) || stat(path, &st) != 0)
+        return FALSE;
+    if (!g_utf8_validate(data, length, NULL) || memchr(data, '\0', length))
+        return g_set_error(error, PNV_LISTS_ERROR, 0, "cidr.txt is not text"), FALSE;
+    lines = g_strsplit(data, "\n", -1);
+    for (char **l = lines; *l; l++)
+        if (*g_strstrip(*l))
+            g_string_append_printf(text, "%s\n", *l);
+    *published = st.st_mtime;
+    return pnv_lists_parse_cidr_file(text->str, text->len, 4096, list->v4, list->v6, error);
+}
+
 /* One list: verified, parsed, bounded and compiled into out/<name>; nothing written when it is refused or as old as
  * the stored one. */
 static gboolean check_list(const char *state, const char *name, GError **error)
@@ -398,6 +432,8 @@ static gboolean check_list(const char *state, const char *name, GError **error)
     const char *assets[] = {s->domains, s->geoip};
 
     if (!pnv_lists_load_caps(CAPS, name, &caps, error))
+        return FALSE;
+    if (s->url && !parse_plain(raw, list, &published, error))
         return FALSE;
     for (gsize i = 0; i < G_N_ELEMENTS(assets); i++) {
         g_autofree char *rel_path = NULL, *rel = NULL, *data_path = NULL, *data = NULL;
