@@ -389,6 +389,7 @@ Order and reasons:
 | [12.11 Aliases and the vendors' applications](milestones/12.11-aliases.md) | 2.5 | On 12.6: the alias table with the direct rule, the intersection check in the profile and the lists, the picker's note for what cannot be followed (what happens instead: the mode), cases with emulated units and the negative control, `test-resrules` | Each application of 12.6's go forced and direct as Chromium is, by the cases; no unit matches two listed ids. |
 | [12.12 Flatpak in the applications lists](milestones/12.12-flatpak.md) | 4 | On 12.7: the matcher for Flatpak's scopes, the picker offering them, the entry's kind and schema 6, the lists file's version, `fuzz_appmatch` extended with seeds, emulated `app-flatpak-…` scopes in the cases (no Flatpak in the CI image), the downgrade row and test_99 case, the README | A listed Flatpak application forced and direct by the bench's oracle; 0.5.0 refuses a forced Flatpak profile. |
 | [12.13 Adoption at Connect and the banner](milestones/12.13-adopt-banner.md) | 2 | On 12.8: a running listed application adopted; the banner and a notification naming a listed application that runs outside its unit or is known not followable, from the same table, also for imported lists; the upgrade's notice at the first Connect | The cases pass; the banner reads back in both languages. |
+| [12.13b Telegram's networks and the applications' status](milestones/12.13b-telegram-networks-status.md) | 2.5 | The owner's choices at the gate: a list of Telegram's published networks offered when Telegram is checked (third-party data, its source and date, kept up to date like the lists); each listed application's status in the connection's details (followed, not running, cannot be followed) | Checking Telegram offers its networks, and Telegram goes through the VPN by them; the details read back each application's status. |
 | [12.14 “(auto)” in its editor](milestones/12.14-auto-editor.md) | 1 | On 12.9: the editor says it edits “(auto)”, offers no Detach, and points to turning the choice off; the README's known limitation removed | The editor of “(auto)” says what it is, by the desktop script. |
 | [12.15 CI checkpoint](milestones/12.15-ci-checkpoint-1.md) | 0.5 | The batch pushed when the owner decides; every suite; fixes | CI green, each job within 30 minutes. |
 | [12.16 The owner's interface remarks](milestones/12.16-owner-remarks.md) | 2 | The owner's remarks (collected before the gate, estimated there), each done with the owner's decision, its strings translated, its desktop check updated | Each remark done or answered with its reason. |
@@ -400,7 +401,7 @@ Order and reasons:
 | [12.22 Acceptance](milestones/12.22-acceptance-0.6.md) | 1.5 | The 0.6.0 criteria with the method of each | `docs/acceptance-0.6.0.md` complete. |
 | [12.23 Publication of 0.6.0](milestones/12.23-publication-0.6.md) | 1 | Release 0.6.0; installation and upgrade checks | The release is published; installation and `apt upgrade` from 0.5.0 work on clean VMs. |
 
-**Stage outcome:** release 0.6.0. 32.5 days of milestones and 3 of slack.
+**Stage outcome:** release 0.6.0. 32.5 days of milestones and 3 of slack as planned; after the gate (12.10) about 35 with the owner's additions (12.13b), the slack spent on the prototypes' rest.
 
 No-go branches:
 
