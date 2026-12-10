@@ -18,8 +18,20 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "packages: needs the system under test installed from the .deb files")
     config.addinivalue_line("markers", "upgrade: needs a published release installed first, to upgrade from (8.2)")
     config.addinivalue_line("markers", "session_up: upgrades with a session of the published release up (10.1)")
-    config.addinivalue_line("markers", "routing: routing and subscriptions, the third CI job's cases (9.4)")
-    config.addinivalue_line("markers", "once: independent of the DNS mode, so in the third CI job only (10.2)")
+    config.addinivalue_line("markers", "routing: routing, the routing CI job's cases (9.4)")
+    config.addinivalue_line("markers", "once: independent of the DNS mode, so in the routing CI job only (10.2)")
+    config.addinivalue_line("markers", "apps: applications and subscriptions, the apps CI job's cases (12.15)")
+    config.addinivalue_line("markers", "system: kill switch, blocks, packages and the system's events, the main suite's "
+                            "second CI job (12.15)")
+
+
+def suite_of(markers):
+    """The CI job's suite of a case by its markers; scripts/ci-select has the same rule."""
+    if "apps" in markers:
+        return "apps"
+    if "routing" in markers or "once" in markers:
+        return "routing"
+    return "system" if "system" in markers else "main"
 
 
 def pytest_collection_modifyitems(config, items):
@@ -29,14 +41,13 @@ def pytest_collection_modifyitems(config, items):
         "packages": (os.environ.get("PNV_PACKAGES") == "1", "needs the packages installed"),
         "upgrade": (os.environ.get("PNV_UPGRADE") == "1", "needs the upgrade job: a published release installed first"),
     }
-    # PNV_SUITE splits the CI jobs (9.4, 10.2): "routing" runs only the routing cases and those that run once, "main"
-    # all others; unset, all.
+    # PNV_SUITE splits the CI jobs (9.4, 10.2, 12.15): the cases of that suite only (suite_of); unset, all.
     suite = os.environ.get("PNV_SUITE")
     for item in items:
         for marker, (available, reason) in needs.items():
             if marker in item.keywords and not available:
                 item.add_marker(pytest.mark.skip(reason=reason))
-        if suite and ("routing" in item.keywords or "once" in item.keywords) != (suite == "routing"):
+        if suite and suite_of(item.keywords) != suite:
             item.add_marker(pytest.mark.skip(reason=f"in another job than {suite}"))
 
 

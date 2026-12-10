@@ -20,7 +20,10 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CASES = os.path.join(ROOT, "tests/integration/cases")
-JOBS = [("resolvconf", "main"), ("resolved", "main"), ("resolvconf", "routing")]
+# Six jobs, each within 30 minutes (12.15): the main suite in two parts, in both DNS modes; routing with the cases
+# independent of the DNS mode, and the applications and subscriptions, in resolvconf.
+JOBS = [("resolvconf", "main"), ("resolved", "main"), ("resolvconf", "system"), ("resolved", "system"),
+        ("resolvconf", "routing"), ("resolvconf", "apps")]
 
 
 def git(*args):
@@ -71,6 +74,15 @@ def marked(name, marker):
     return bool(m) and f"mark.{marker}" in m.group(1)
 
 
+def suite_of(name):
+    """As suite_of in tests/integration/conftest.py."""
+    if marked(name, "apps"):
+        return "apps"
+    if marked(name, "routing") or marked(name, "once"):
+        return "routing"
+    return "system" if marked(name, "system") else "main"
+
+
 def select(rules, default, files, universe, resolve):
     if files is None:
         return set(universe)
@@ -102,9 +114,9 @@ def integration(base, head):
     chosen = select(rules, default, changed(base, head), universe, resolve_case)
     include = []
     for mode, suite in JOBS:
-        mine = sorted(n for n in chosen if (marked(n, "routing") or marked(n, "once")) == (suite == "routing"))
+        mine = sorted(n for n in chosen if suite_of(n) == suite)
         if mine:
-            full = len(mine) == len([n for n in universe if (marked(n, "routing") or marked(n, "once")) == (suite == "routing")])
+            full = len(mine) == len([n for n in universe if suite_of(n) == suite])
             include.append({"dns-mode": mode, "suite": suite,
                             "cases": "cases" if full else " ".join(f"cases/{n}" for n in mine)})
     return include

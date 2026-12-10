@@ -11,7 +11,7 @@ from helpers import data_dir, no_traces, ok, units, wait_for
 from test_32_network import connect
 from test_60_killswitch import make
 
-pytestmark = pytest.mark.packages
+pytestmark = [pytest.mark.system, pytest.mark.packages]
 
 DEBS = "/root/debs"
 

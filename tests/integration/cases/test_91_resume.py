@@ -8,7 +8,7 @@ from conftest import sh
 from helpers import cursor, fetch, journal, wait_for
 from test_32_network import connect, hy2
 
-pytestmark = [pytest.mark.kvm, pytest.mark.test_build]
+pytestmark = [pytest.mark.system, pytest.mark.kvm, pytest.mark.test_build]
 
 
 def test_tunnel_back_after_suspend():

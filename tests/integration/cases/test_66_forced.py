@@ -17,7 +17,7 @@ from test_60_killswitch import SERVERS, connect, daemon_of, names  # noqa: F401
 from test_61_routing import Uplink, routing_up
 from test_66_apps import NEUTRAL, UNIT, USER, app_slice
 
-pytestmark = [pytest.mark.routing, pytest.mark.test_build]
+pytestmark = [pytest.mark.apps, pytest.mark.test_build]
 
 
 # A site the mode sends direct that the protocol's bench server reaches: the neutral one for sing-box in "only blocked

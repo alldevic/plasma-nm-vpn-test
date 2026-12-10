@@ -9,7 +9,7 @@ from helpers import cursor, daemon_timers, fetch, ip4_dns, journal, ok, tun, uni
 from test_60_killswitch import (PROTOCOLS, connect, daemon_of, direct, entry, kill_switch, make, names,  # noqa: F401
                                 succeeded)
 
-pytestmark = pytest.mark.test_build
+pytestmark = [pytest.mark.system, pytest.mark.test_build]
 
 N = "ip netns exec stand nft"
 

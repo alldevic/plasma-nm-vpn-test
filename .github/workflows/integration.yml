@@ -113,9 +113,11 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      # Up to three jobs in parallel, each within 30 minutes (9.4): the main suite in both DNS modes, and routing,
-      # subscriptions and the cases independent of the DNS mode (the editors and import, marker "once", 10.2) in
-      # resolvconf, a stock Debian install's mode; each with the case files the change selects.
+      # Up to six jobs in parallel, each within 30 minutes (9.4, 12.15): the main suite in two parts (marker "system":
+      # the kill switch, blocks, packages and the system's events) in both DNS modes; routing with the cases
+      # independent of the DNS mode (the editors and import, marker "once", 10.2), and the applications and
+      # subscriptions (marker "apps"), in resolvconf, a stock Debian install's mode; each with the case files the
+      # change selects.
       matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

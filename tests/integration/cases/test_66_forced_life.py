@@ -15,7 +15,7 @@ from test_66_apps import NEUTRAL, UNIT, app_slice
 from test_66_forced import DIRECT_ANY, forced, run_in
 from test_70_blocks import N, dead_server, gave_up  # noqa: F401
 
-pytestmark = [pytest.mark.routing, pytest.mark.test_build]
+pytestmark = [pytest.mark.apps, pytest.mark.test_build]
 
 OTHER = "app-org.kde.konsole-4713.scope"
 UNSURE = "For now it is not possible to tell applications apart"

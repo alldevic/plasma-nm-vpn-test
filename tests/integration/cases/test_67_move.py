@@ -18,7 +18,7 @@ from test_61_routing import DIRECT, Uplink, routing_up, up
 from test_66_apps import NEUTRAL, USER, app_slice, owned
 from test_66_forced import DIRECT_ANY, forced
 
-pytestmark = [pytest.mark.routing, pytest.mark.test_build]
+pytestmark = [pytest.mark.apps, pytest.mark.test_build]
 
 SOURCE = "app-pnv\\x2dprobe@pnvmove.service"
 APP = "/tmp/pnv-move-app.py"

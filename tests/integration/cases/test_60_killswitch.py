@@ -12,7 +12,7 @@ from test_32_network import hy2
 from test_40_awg import awg
 from test_50_xray import vless
 
-pytestmark = pytest.mark.test_build
+pytestmark = [pytest.mark.system, pytest.mark.test_build]
 
 PROTOCOLS = ["hysteria2", "amneziawg", "vless"]
 # The other sing-box protocols get the block itself too (0.2.0 acceptance, 8.22); the rest of the suite stays once

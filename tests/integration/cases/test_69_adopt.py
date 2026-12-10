@@ -17,7 +17,7 @@ from test_66_apps import UNIT, USER, app_slice, owned
 from test_66_forced import forced
 from test_67_move import SOURCE, app, forced_up  # noqa: F401
 
-pytestmark = [pytest.mark.routing, pytest.mark.test_build]
+pytestmark = [pytest.mark.apps, pytest.mark.test_build]
 
 UNFOLLOWED = "Not followed, so they follow the routing mode: "
 NEWLY_DIRECT = "Followed into a unit of another name, so they now go directly for every site: "

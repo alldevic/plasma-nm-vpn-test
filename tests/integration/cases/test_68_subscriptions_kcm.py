@@ -9,7 +9,7 @@ from conftest import sh
 from editors import driver, form, user_driver
 from test_67_subscription_merge import URL, connections, link, merge_env, serve  # noqa: F401
 
-pytestmark = pytest.mark.routing
+pytestmark = pytest.mark.apps
 
 
 def kcm(state, steps, env=()):

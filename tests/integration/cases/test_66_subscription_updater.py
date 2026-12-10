@@ -15,7 +15,7 @@ from test_60_killswitch import daemon_of, kill_switch, names, units  # noqa: F40
 from test_61_routing import up
 from helpers import wait_for
 
-pytestmark = pytest.mark.routing
+pytestmark = pytest.mark.apps
 
 UPDATER = "/usr/lib/plasma-nm-vpn/plasma-nm-vpn-updater"
 # One session: the updater started, the calls made one after another, each result a JSON line.

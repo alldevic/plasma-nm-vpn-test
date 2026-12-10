@@ -16,7 +16,7 @@ from test_66_apps import NEUTRAL, USER, app_slice, owned
 from test_66_forced import DIRECT_ANY
 from test_67_move import forced_up, through
 
-pytestmark = [pytest.mark.routing, pytest.mark.test_build]
+pytestmark = [pytest.mark.apps, pytest.mark.test_build]
 
 TOOL = "flatpak:org.pnv.Tool"
 SCOPES = {"app-flatpak-org.pnv.Tool-3580293683.scope": True, "app-flatpak-org.pnv.Tool-12.scope": True,

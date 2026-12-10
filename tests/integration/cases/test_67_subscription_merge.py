@@ -14,7 +14,7 @@ from conftest import sh
 from editors import user_driver
 from test_32_network import bench_secrets
 
-pytestmark = pytest.mark.routing
+pytestmark = pytest.mark.apps
 
 UPDATER = "/usr/lib/plasma-nm-vpn/plasma-nm-vpn-updater"
 RULE = "/etc/polkit-1/rules.d/90-pnv-test-own.rules"

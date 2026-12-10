@@ -12,7 +12,7 @@ from test_60_killswitch import names  # noqa: F401
 from test_61_routing import Uplink, routed, routing_up
 from test_67_subscription_merge import URL, connections, link, merge_env, serve, session  # noqa: F401
 
-pytestmark = pytest.mark.routing
+pytestmark = pytest.mark.apps
 
 CONTROL = "/etc/polkit-1/rules.d/90-pnv-test-control.rules"
 

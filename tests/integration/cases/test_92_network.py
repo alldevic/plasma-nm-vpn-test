@@ -10,7 +10,7 @@ from conftest import sh
 from helpers import ND_MLD, core_pid, cursor, daemon_timers, fetch, ip4_dns, journal, ok, tun, units, wait_for
 from test_60_killswitch import PROTOCOLS, connect, entry, kill_switch, make, make6, names, succeeded  # noqa: F401
 
-pytestmark = [pytest.mark.kvm, pytest.mark.test_build]
+pytestmark = [pytest.mark.system, pytest.mark.kvm, pytest.mark.test_build]
 
 # The longest a parent change, a resume or a core crash may take until the tunnel is back (design.md, "MVP
 # acceptance criteria"), from the measurements of 5.8 with a margin.

@@ -15,7 +15,7 @@ from helpers import wait_for
 from test_60_killswitch import entry, kill_switch, names  # noqa: F401
 from test_70_blocks import N, block
 
-pytestmark = pytest.mark.test_build
+pytestmark = [pytest.mark.system, pytest.mark.test_build]
 
 FORM = "/tmp/pnv-banner-form"
 # Not the desktop setup's 49-pnv-test.rules, which this would overwrite and remove.

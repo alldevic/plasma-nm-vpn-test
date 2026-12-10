@@ -6,6 +6,8 @@ import pytest
 
 from conftest import sh
 
+pytestmark = pytest.mark.system
+
 
 @pytest.mark.kvm
 def test_suspend_and_rtc_wake():

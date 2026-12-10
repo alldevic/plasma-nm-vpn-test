@@ -51,16 +51,17 @@ backends/awg/resolver/*                 test_65_resolver.py test_63_routing_awg.
 
 # Parts of the shared daemon library that only their own cases reach.
 common/daemon/probe.c                   test_59_latency.py
-common/daemon/apps.c                    test_66_apps.py test_66_forced.py test_66_forced_life.py test_80_packages.py test_99_upgrade.py
-common/daemon/appmatch.c                test_66_apps.py test_66_forced.py test_66_forced_life.py
-common/daemon/pnv-apps.h                test_66_apps.py test_66_forced.py test_66_forced_life.py
+common/daemon/apps.c                    test_66_apps.py test_66_forced.py test_66_forced_life.py test_67_move.py test_68_flatpak.py test_69_adopt.py test_80_packages.py test_99_upgrade.py
+common/daemon/appmatch.c                test_66_apps.py test_66_forced.py test_66_forced_life.py test_67_move.py test_68_flatpak.py test_69_adopt.py
+common/daemon/pnv-apps.h                test_66_apps.py test_66_forced.py test_66_forced_life.py test_67_move.py test_68_flatpak.py test_69_adopt.py
+common/daemon/origin.c                  test_66_apps.py test_66_forced.py test_66_forced_life.py test_67_move.py test_68_flatpak.py test_69_adopt.py
 common/daemon/resolver.c                test_65_resolver.py test_63_routing_awg.py test_66_apps.py test_80_packages.py test_99_upgrade.py
 common/daemon/resrules.c                test_65_resolver.py test_63_routing_awg.py test_59_latency.py
 common/daemon/pnv-resrules.h            test_65_resolver.py test_63_routing_awg.py test_59_latency.py
 common/daemon/pnv-reslink.h             test_65_resolver.py test_63_routing_awg.py
 
 # The rule lists: the routing cases.
-common/lists/*                          marker:routing test_80_packages.py test_99_upgrade.py
+common/lists/*                          marker:routing test_69_adopt.py test_80_packages.py test_99_upgrade.py
 compat/*                                test_12_compat.py
 data/keyring/*                          test_80_packages.py
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # run.sh --dns-mode <resolvconf|resolved> --image <qcow2> --cores <dir> --debs <dir>
-#        [--test-build <dir>] [--old-debs <dir>] [--cases <pytest arguments>] [--suite main|routing]
+#        [--test-build <dir>] [--old-debs <dir>] [--cases <pytest arguments>] [--suite main|system|routing|apps]
 #        [--timeout <minutes>]
 # Bring up the test VM, copy the source tree, the cores, the .deb files and the test build (a DESTDIR tree) in,
 # install the packages, start the bench, run the cases with pytest (default: all of cases/)

@@ -257,6 +257,7 @@ def own_dns(uuid):
 
 
 @session_up
+@pytest.mark.routing
 @pytest.mark.parametrize("core", ["sing-box", "xray"])
 def test_old_session_beside_a_routing_session(names, release, core):
     """9.12, 9.13: the old release's chains let every core through, so the split of a routing session is its own
@@ -301,6 +302,7 @@ def test_old_session_beside_a_routing_session(names, release, core):
 
 
 @session_up
+@pytest.mark.routing
 def test_old_session_beside_an_awg_routing_session(names, release):
     """9.14: AmneziaWG's direct traffic passes the old release's chains only by the shared exemption, which the new
     daemon adds to them and adds again after the old daemon replaces them (its core's restart); the old session's

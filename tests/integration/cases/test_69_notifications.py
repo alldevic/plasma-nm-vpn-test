@@ -14,7 +14,7 @@ from test_60_killswitch import connect, names  # noqa: F401
 from test_61_routing import BANNER, STORE, routed
 from test_67_subscription_merge import merge_env, session  # noqa: F401
 
-pytestmark = pytest.mark.routing
+pytestmark = pytest.mark.apps
 
 
 @pytest.fixture

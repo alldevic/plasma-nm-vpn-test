@@ -15,9 +15,13 @@ getent passwd plasma-nm-vpn >/dev/null || useradd --system --no-create-home --sh
 getent passwd pnv >/dev/null || useradd --create-home --shell /bin/bash pnv
 # The applications' cases (10.19, 11.9, 12.11) need pnv's manager and its app.slice, as a desktop session has them:
 # lingering starts the manager, a unit kept in app.slice makes the slice. Without them those cases skip.
+# The manager's bus comes up after the manager itself ("Transport endpoint is not connected" in CI, 12.15).
 loginctl enable-linger pnv
-for _ in $(seq 30); do systemctl -q is-active "user@$(id -u pnv).service" && break; sleep 1; done
-systemd-run --user -M pnv@ --quiet --slice=app.slice --unit=pnv-app-slice sleep infinity
+for _ in $(seq 60); do
+  systemctl --user -M pnv@ -q is-active pnv-app-slice.service && break
+  systemd-run --user -M pnv@ --quiet --slice=app.slice --unit=pnv-app-slice sleep infinity 2>/dev/null || sleep 1
+done
+systemctl --user -M pnv@ -q is-active pnv-app-slice.service
 install -d -o root -g plasma-nm-vpn -m 1770 /run/amneziawg
 install -D -m 0755 -t /opt/pnv-proto/bin "$cores"/bin/*
 if [ -n "${2:-}" ]; then

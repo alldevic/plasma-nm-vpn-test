@@ -21,7 +21,7 @@ SITE6 = "http://[2a02:6b8::77]/"
 DIRECT6 = "direct site, you are 2001:db8:1::2"
 UNIT = "app-pnv\\x2dprobe@pnvcase.service"
 
-pytestmark = pytest.mark.routing
+pytestmark = pytest.mark.apps
 
 USER = "pnv"
 SHARED = "Applications in your lists are ignored: this connection is for all users."

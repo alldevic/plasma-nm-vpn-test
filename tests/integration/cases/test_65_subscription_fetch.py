@@ -12,7 +12,7 @@ from test_32_network import hy2
 from test_60_killswitch import daemon_of, kill_switch, names, succeeded, units  # noqa: F401
 from test_61_routing import up
 
-pytestmark = pytest.mark.routing
+pytestmark = pytest.mark.apps
 
 SOCKET = "/run/plasma-nm-vpn-fetch.sock"
 CLIENT = r"""

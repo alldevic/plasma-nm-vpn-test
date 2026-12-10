@@ -63,11 +63,44 @@ jobs:
           echo "base: ${base:-none}"
           scripts/ci-select upgrade "$base" "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
 
-  upgrade:
+  # The packages under test, made once for both parts unless the caller hands them over.
+  packages:
     needs: changes
-    if: always() && (needs.changes.result == 'skipped' || needs.changes.outputs.run == 'true')
+    if: always() && inputs.debs-artifact == '' && (needs.changes.result == 'skipped' || needs.changes.outputs.run == 'true')
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Packages
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src debian:forky sh -ec '
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends dpkg-dev debhelper >/dev/null
+            apt-get build-dep -y -qq --no-install-recommends ./ >/dev/null
+            dpkg-buildpackage -b -us -uc >/dev/null && mkdir -p debs && mv ../*.deb debs/
+            chown -R '"$(id -u):$(id -g)"' debs'
+          ls debs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upgrade-debs
+          path: debs/
+          retention-days: 3
+
+  # Two parts, each within 30 minutes start to end (12.15): the cases beside a routing session (marker "routing"),
+  # each waiting for a give-up with the real timers, and the others.
+  upgrade:
+    needs: [changes, packages]
+    if: >-
+      always() && (needs.changes.result == 'skipped' || needs.changes.outputs.run == 'true') &&
+      (needs.packages.result == 'success' || needs.packages.result == 'skipped')
+    name: upgrade (${{ matrix.suite }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [main, routing]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,20 +139,10 @@ jobs:
             apt-get update -qq && apt-get install -y -qq --no-install-recommends \
               ca-certificates git curl unzip python3 make gcc libc6-dev golang-go >/dev/null &&
             scripts/fetch-cores cores-staging'
-      - if: inputs.debs-artifact != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ inputs.debs-artifact }}
+          name: ${{ inputs.debs-artifact || 'upgrade-debs' }}
           path: debs
-      - name: Packages
-        if: inputs.debs-artifact == ''
-        run: |
-          docker run --rm -v "$PWD:/src" -w /src debian:forky sh -ec '
-            apt-get update -qq && apt-get install -y -qq --no-install-recommends dpkg-dev debhelper >/dev/null
-            apt-get build-dep -y -qq --no-install-recommends ./ >/dev/null
-            dpkg-buildpackage -b -us -uc >/dev/null && mkdir -p debs && mv ../*.deb debs/
-            chown -R '"$(id -u):$(id -g)"' debs'
-          ls debs
       - name: The published release
         id: previous
         env:
@@ -138,9 +161,9 @@ jobs:
         if: steps.previous.outputs.tag != ''
         run: |
           tests/integration/run.sh --dns-mode resolvconf --image image.qcow2 --cores cores-staging \
-            --debs debs --old-debs old-debs --cases cases/test_99_upgrade.py --timeout 45
+            --debs debs --old-debs old-debs --cases cases/test_99_upgrade.py --suite ${{ matrix.suite }} --timeout 35
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: upgrade-${{ inputs.from || 'latest' }}
+          name: upgrade-${{ inputs.from || 'latest' }}-${{ matrix.suite }}
           path: integration-out/
